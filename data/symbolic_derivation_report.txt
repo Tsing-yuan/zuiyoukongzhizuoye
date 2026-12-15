@@ -1,0 +1,625 @@
+====================================================================================================
+最优控制案例 4：四足机器人单腿落脚点规划（SLIP + 离散 LQR）
+核心理论公式 SymPy 符号推导与验证报告
+====================================================================================================
+生成时间      : 2026-12-15 21:52:36 +0800
+SymPy 版本    : 1.14.0
+Python 版本   : 3.12.7
+推导条目数    : 7
+符号检验总数  : 93（通过 93）
+公式总数      : 79
+总体结论      : verified = TRUE
+====================================================================================================
+
+说明：每条检验都以“符号残差经 SymPy 化简后恒等于 0”或“SymPy 符号极限等于闭式目标”
+      的方式给出，并附带一次独立的随机数值抽样佐证（4 组随机正参数，容差 1e-9）。
+      不等式类论断（如 p^* > 0、det C_2 < 0）则交由 SymPy 的假设系统直接判定真值
+      （策略标记 sympy-boolean），必要时先用符号恒等式把表达式改写成显式可判定的形式。
+      “化简”列为使残差归零的策略：pre-simplified 表示残差在构造时已被 simplify 归零，
+      其余为 cancel/radsimp/expand_trig/rewrite(exp) 等逐级回退策略中最先成功的一个。
+      公式标注“定义/给定”表示其为建模前提或问题给定（无需检验），
+      标注“符号检验结论”表示其正确性由下方某条检验以残差归零方式确认。
+
+====================================================================================================
+条目 1. SLIP 支撑相非线性动力学 Jacobian、触地初态偏导、离地事件梯度与 Saltation 矩阵
+====================================================================================================
+  [前提] 坐标：y 竖直向上、x 水平向前，足端固定于支撑相坐标原点；腿长 l = sqrt(x^2 + y^2)，压缩段 (l < l_0) 弹力 F_s = k (l_0 - l)，沿足端指向质心。
+
+  -- 公式（LaTeX，共 20 条） ----------------------------------------
+  [ 1] f_st   (verified: True , 定义/给定)
+       $ f_{\mathrm{st}}(s) = \left[\begin{matrix}v_{x}\\v_{y}\\- \frac{k x}{m} + \frac{k l_{0} x}{l m}\\- g - \frac{k y}{m} + \frac{k l_{0} y}{l m}\end{matrix}\right] $
+       注: 支撑相连续非线性向量场（s = [x, y, v_x, v_y]^T，压缩段 l < l_0）
+  [ 2] J_st   (verified: True , 符号检验结论)
+       $ J_{\mathrm{st}}(x,y,v_x,v_y) = \frac{\partial f_{\mathrm{st}}}{\partial s} = \left[\begin{matrix}0 & 0 & 1 & 0\\0 & 0 & 0 & 1\\\frac{k \left(-1 + \frac{l_{0}}{l} - \frac{l_{0} x^{2}}{l^{3}}\right)}{m} & - \frac{k l_{0} x y}{l^{3} m} & 0 & 0\\- \frac{k l_{0} x y}{l^{3} m} & \frac{k \left(-1 + \frac{l_{0}}{l} - \frac{l_{0} y^{2}}{l^{3}}\right)}{m} & 0 & 0\end{matrix}\right] $
+       注: 支撑相 Jacobian 闭式（以 l = sqrt(x^2+y^2) 表示）
+  [ 3] dFx_dx   (verified: True , 符号检验结论)
+       $ \frac{\partial F_x}{\partial x} = \frac{k \left(-1 + \frac{l_{0}}{l} - \frac{l_{0} x^{2}}{l^{3}}\right)}{m} $
+  [ 4] dFx_dy   (verified: True , 符号检验结论)
+       $ \frac{\partial F_x}{\partial y} = - \frac{k l_{0} x y}{l^{3} m} $
+  [ 5] dFy_dx   (verified: True , 符号检验结论)
+       $ \frac{\partial F_y}{\partial x} = - \frac{k l_{0} x y}{l^{3} m} $
+  [ 6] dFy_dy   (verified: True , 符号检验结论)
+       $ \frac{\partial F_y}{\partial y} = \frac{k \left(-1 + \frac{l_{0}}{l} - \frac{l_{0} y^{2}}{l^{3}}\right)}{m} $
+  [ 7] V_spring   (verified: True , 定义/给定)
+       $ V(x,y) = \frac{k \left(- l + l_{0}\right)^{2}}{2} $
+       注: 支撑相弹簧势能（压缩段）
+  [ 8] tau_1   (verified: True , 定义/给定)
+       $ \tau_1(h,\theta) = \frac{\sqrt{2 h - 2 l_{0} \cos{\left(\theta \right)}}}{\sqrt{g}} $
+       注: apex -> 触地的飞行时间
+  [ 9] s_0   (verified: True , 定义/给定)
+       $ s_0(z,\theta) = \left[\begin{matrix}- l_{0} \sin{\left(\theta \right)}\\l_{0} \cos{\left(\theta \right)}\\v\\- \sqrt{g} \sqrt{2 h - 2 l_{0} \cos{\left(\theta \right)}}\end{matrix}\right] $
+       注: 触地瞬时支撑相初态（足端为原点，z = [h, v]^T，控制 u = theta）
+  [10] S_0z   (verified: True , 符号检验结论)
+       $ S_{0z} = \frac{\partial s_0}{\partial z} = \left[\begin{matrix}0 & 0\\0 & 0\\0 & 1\\- \frac{1}{\tau_{1}} & 0\end{matrix}\right] $
+       注: 其中 \tau_1 = \sqrt{2(h - l_0\cos\theta)/g}
+  [11] S_0u   (verified: True , 符号检验结论)
+       $ S_{0u} = \frac{\partial s_0}{\partial \theta} = \left[\begin{matrix}- l_{0} \cos{\left(\theta \right)}\\- l_{0} \sin{\left(\theta \right)}\\0\\- \frac{l_{0} \sin{\left(\theta \right)}}{\tau_{1}}\end{matrix}\right] $
+       注: 其中 \tau_1 = \sqrt{2(h - l_0\cos\theta)/g}
+  [12] g_lo   (verified: True , 定义/给定)
+       $ g_{\mathrm{lo}}(s) = l - l_{0} $
+       注: 离地导引函数（l = l_0 时触发）
+  [13] grad_g_lo   (verified: True , 符号检验结论)
+       $ \nabla g_{\mathrm{lo}}(s) = \left[\begin{matrix}\frac{x}{l}\\\frac{y}{l}\\0\\0\end{matrix}\right] $
+       注: 离地事件梯度（4x1 列向量）
+  [14] transversality   (verified: True , 符号检验结论)
+       $ \nabla g_{\mathrm{lo}}^T f_{\mathrm{st}} = \frac{v_{x} x + v_{y} y}{l} $
+       注: 离地横截性条件（= \dot r > 0）
+  [15] Saltation_general   (verified: True , 符号检验结论)
+       $ \Xi = D\mathcal{R} + \frac{\left(f^+ - D\mathcal{R}\,f^-\right)\nabla g^T}{\nabla g^T f^-} = I_4 + \frac{(f^+ - f^-)\,\nabla g_{\mathrm{lo}}^T}{\nabla g_{\mathrm{lo}}^T f_{\mathrm{st}}} $
+       注: 复位映射为恒等映射时的 Saltation（跳跃）矩阵闭式结构
+  [16] f_fl   (verified: True , 定义/给定)
+       $ f_{\mathrm{fl}}(s) = \left[\begin{matrix}v_{x}\\v_{y}\\0\\- g\end{matrix}\right] $
+       注: 飞行相向量场
+  [17] Saltation_SLIP_liftoff   (verified: True , 符号检验结论)
+       $ \Xi_{\mathrm{lo}} = \left[\begin{matrix}1 & 0 & 0 & 0\\0 & 1 & 0 & 0\\0 & 0 & 1 & 0\\0 & 0 & 0 & 1\end{matrix}\right] $
+       注: SLIP 离地瞬时 l = l_0 ⇒ 弹力连续归零 ⇒ f^+ = f^- ⇒ Saltation 矩阵退化为单位阵
+  [18] z_plus   (verified: True , 定义/给定)
+       $ z^+(s_{\mathrm{lo}}) = \left[\begin{matrix}y + \frac{v_{y}^{2}}{2 g}\\v_{x}\end{matrix}\right] $
+       注: 离地状态经飞行相到下一 apex 的高度/速度（能量守恒给出闭式）
+  [19] S_apex   (verified: True , 符号检验结论)
+       $ \frac{\partial z^+}{\partial s_{\mathrm{lo}}} = \left[\begin{matrix}0 & 1 & 0 & \frac{v_{y}}{g}\\0 & 0 & 1 & 0\end{matrix}\right] $
+       注: apex 提取 Jacobian（2x4）
+  [20] monodromy_chain   (verified: True , 符号检验结论)
+       $ \frac{\partial P}{\partial z} = \left[\frac{\partial z^+}{\partial s_{\mathrm{lo}}}\right]\Xi_{\mathrm{lo}}\,\Phi_{\mathrm{st}}(T_{\mathrm{st}})\,S_{0z} $
+       注: apex-to-apex 映射 Jacobian 的分相位链式复合（Saltation 矩阵作为事件因子）；四个因子 S_0z、Phi_st（由 J_st 积分）、Xi_lo、dz+/ds_lo 均已在本条目单独符号验证
+
+  -- 符号检验（共 15 条，通过 15） ----------------------------
+  [ 1] [PASS] J_st_closed_form
+       论断  : $ \mathrm{Jacobian}(f_{\mathrm{st}}) - J_{\mathrm{st}}^{\mathrm{closed}} = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 2] [PASS] stiffness_block_symmetry
+       论断  : $ \partial F_x/\partial y - \partial F_y/\partial x = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 3] [PASS] stiffness_block_is_hessian
+       论断  : $ J_{\mathrm{st}}[2{:}4,\,0{:}2] + \tfrac{1}{m}\nabla^2 V = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 4] [PASS] S_0z_closed_form
+       论断  : $ \partial s_0/\partial z - S_{0z}^{\mathrm{closed}} = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 5] [PASS] S_0u_closed_form
+       论断  : $ \partial s_0/\partial\theta - S_{0u}^{\mathrm{closed}} = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 6] [PASS] touchdown_on_guard
+       论断  : $ \sqrt{x_0^2 + y_0^2} - l_0 = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 7] [PASS] grad_g_lo_closed_form
+       论断  : $ \nabla g_{\mathrm{lo}} - [x/l,\,y/l,\,0,\,0]^T = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 8] [PASS] transversality_is_rdot
+       论断  : $ \nabla g_{\mathrm{lo}}^T f_{\mathrm{st}} - (x v_x + y v_y)/l = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 9] [PASS] saltation_maps_flow
+       论断  : $ \Xi f^- - f^+ = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [10] [PASS] tangent_vector_is_tangent
+       论断  : $ \nabla g_{\mathrm{lo}}^T w = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [11] [PASS] saltation_tangent_identity
+       论断  : $ \nabla g^T w = 0 \;\Rightarrow\; \Xi w - w = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [12] [PASS] liftoff_vector_field_continuous
+       论断  : $ f_{\mathrm{st}}\big|_{l=l_0} - f_{\mathrm{fl}} = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [13] [PASS] saltation_liftoff_is_identity
+       论断  : $ \Xi_{\mathrm{lo}} - I_4 = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [14] [PASS] S_apex_closed_form
+       论断  : $ \frac{\partial z^+}{\partial s_{\mathrm{lo}}} - \begin{bmatrix}0&1&0&v_y/g\\ 0&0&1&0\end{bmatrix} = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [15] [PASS] monodromy_chain_dimensions
+       论断  : $ \left[\frac{\partial z^+}{\partial s_{\mathrm{lo}}}\right]_{2\times 4}\Xi_{\mathrm{lo}}\Phi_{\mathrm{st}}S_{0z}\big|_{\Xi=\Phi=I} = \begin{bmatrix}-\frac{v_y}{g\tau_1} & 0\\ 0 & 1\end{bmatrix} \in \mathbb{R}^{2\times 2} $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+
+  >> 条目 1 结论: verified = TRUE
+
+====================================================================================================
+条目 2. SLIP-LIP 质心水平动力学的符号矩阵指数 A_d(T_s) 与 ZOH 输入矩阵 B_d(T_s)
+====================================================================================================
+  [前提] omega = sqrt(g / z_0) 为 LIP 的时间常数倒数；连续状态 x_c = [x, v]^T，输入为落脚点 p_f。
+
+  -- 公式（LaTeX，共 8 条） ----------------------------------------
+  [ 1] A_c   (verified: True , 定义/给定)
+       $ A_c = \left[\begin{matrix}0 & 1\\\omega^{2} & 0\end{matrix}\right] $
+       注: LIP 质心水平连续状态矩阵
+  [ 2] B_c   (verified: True , 定义/给定)
+       $ B_c = \left[\begin{matrix}0\\- \omega^{2}\end{matrix}\right] $
+       注: LIP 质心水平连续输入矩阵（输入为绝对落脚点 p_f）
+  [ 3] omega   (verified: True , 定义/给定)
+       $ \omega = \frac{\sqrt{g}}{\sqrt{z_{0}}} $
+       注: LIP 自然频率
+  [ 4] A_d   (verified: True , 符号检验结论)
+       $ A_d(T_s) = e^{A_c T_s} = \left[\begin{matrix}\cosh{\left(T_{s} \omega \right)} & \frac{\sinh{\left(T_{s} \omega \right)}}{\omega}\\\omega \sinh{\left(T_{s} \omega \right)} & \cosh{\left(T_{s} \omega \right)}\end{matrix}\right] $
+       注: 符号矩阵指数（精确闭式）
+  [ 5] det_A_d   (verified: True , 符号检验结论)
+       $ \det A_d(T_s) = 1 $
+       注: Liouville 公式：tr(A_c) = 0 ⇒ det(e^{A_c T_s}) = 1
+  [ 6] eig_A_d   (verified: True , 符号检验结论)
+       $ \mathrm{spec}\,A_d(T_s) = \left[\begin{matrix}e^{- T_{s} \omega} & e^{T_{s} \omega}\end{matrix}\right] $
+       注: 开环离散极点 e^{± omega T_s}（含不稳定模态 e^{omega T_s} > 1）
+  [ 7] integrand   (verified: True , 符号检验结论)
+       $ e^{A_c \tau} B_c = \left[\begin{matrix}- \omega \sinh{\left(\omega \tau \right)}\\- \omega^{2} \cosh{\left(\omega \tau \right)}\end{matrix}\right] $
+       注: ZOH 积分被积函数（由 A_d 的闭式代入得到）
+  [ 8] B_d   (verified: True , 符号检验结论)
+       $ B_d(T_s) = \int_0^{T_s} e^{A_c \tau} B_c\, d\tau = \left[\begin{matrix}1 - \cosh{\left(T_{s} \omega \right)}\\- \omega \sinh{\left(T_{s} \omega \right)}\end{matrix}\right] $
+       注: 零阶保持（ZOH）离散输入矩阵（精确闭式）
+
+  -- 符号检验（共 11 条，通过 11） ----------------------------
+  [ 1] [PASS] A_d_matrix_exponential
+       论断  : $ e^{A_c T_s} - A_d^{\mathrm{closed}} = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 2] [PASS] A_d_ode
+       论断  : $ \frac{d}{dT_s}A_d(T_s) - A_c A_d(T_s) = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 3] [PASS] A_d_initial
+       论断  : $ A_d(0) - I_2 = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 4] [PASS] A_d_det_one
+       论断  : $ \det A_d(T_s) - 1 = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 5] [PASS] A_d_eigenvalues
+       论断  : $ \det\left(\lambda I - A_d\right) = \left(\lambda - e^{-\omega T_s}\right)\left(\lambda - e^{\omega T_s}\right) $
+       化简  : rewrite(exp)+simplify   | 残差为零: True   | 数值抽样: True
+  [ 6] [PASS] A_d_unstable_gap_identity
+       论断  : $ e^{\omega T_s} - 1 - 2e^{\omega T_s/2}\sinh\!\left(\frac{\omega T_s}{2}\right) = 0 $
+       化简  : rewrite(exp)+simplify   | 残差为零: True   | 数值抽样: True
+  [ 7] [PASS] A_d_has_unstable_mode
+       论断  : $ e^{\omega T_s} > 1 \quad\forall\, T_s > 0 \;\Rightarrow\; A_d \text{ 开环不稳定} $
+       化简  : sympy-boolean   | 残差为零: True   | 数值抽样: True
+  [ 8] [PASS] B_d_zoh_integral
+       论断  : $ \int_0^{T_s} e^{A_c\tau}B_c\,d\tau - B_d^{\mathrm{closed}} = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 9] [PASS] B_d_algebraic_identity
+       论断  : $ A_c B_d(T_s) - \left(A_d(T_s) - I\right)B_c = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [10] [PASS] B_d_initial
+       论断  : $ B_d(0) = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [11] [PASS] B_d_equilibrium_consistency
+       论断  : $ A_d\,[p_f,\,0]^T + B_d\,p_f - [p_f,\,0]^T = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+
+  >> 条目 2 结论: verified = TRUE
+
+====================================================================================================
+条目 3. 控制量取相对落脚点偏移 u_k = p_f - x_k 时的精确 1D 解耦、周期中立落脚点 u_star 及 Raibert 中性点一致性
+====================================================================================================
+  [前提] 这一步是 2D -> 1D 降维的理论依据：速度行与位置状态精确解耦（非近似）。
+
+  -- 公式（LaTeX，共 9 条） ----------------------------------------
+  [ 1] step_map_abs   (verified: True , 符号检验结论)
+       $ \begin{bmatrix}x_{k+1}\\ v_{k+1}\end{bmatrix} = \left[\begin{matrix}- p_{f} \cosh{\left(T_{s} \omega \right)} + p_{f} + x_{k} \cosh{\left(T_{s} \omega \right)} + \frac{v_{k} \sinh{\left(T_{s} \omega \right)}}{\omega}\\- \omega p_{f} \sinh{\left(T_{s} \omega \right)} + \omega x_{k} \sinh{\left(T_{s} \omega \right)} + v_{k} \cosh{\left(T_{s} \omega \right)}\end{matrix}\right] $
+       注: 以绝对落脚点 p_f 为输入的一步状态转移
+  [ 2] step_map_rel   (verified: True , 符号检验结论)
+       $ \begin{bmatrix}x_{k+1}\\ v_{k+1}\end{bmatrix} = \left[\begin{matrix}- u_{k} \cosh{\left(T_{s} \omega \right)} + u_{k} + x_{k} + \frac{v_{k} \sinh{\left(T_{s} \omega \right)}}{\omega}\\- \omega u_{k} \sinh{\left(T_{s} \omega \right)} + v_{k} \cosh{\left(T_{s} \omega \right)}\end{matrix}\right] $
+       注: 换元 u_k = p_f - x_k 后的状态转移（第二行不含 x_k）
+  [ 3] v_recursion   (verified: True , 符号检验结论)
+       $ v_{k+1} = - \omega u_{k} \sinh{\left(T_{s} \omega \right)} + v_{k} \cosh{\left(T_{s} \omega \right)} $
+       注: 速度行精确解耦为 1D 标量方程
+  [ 4] a_1d   (verified: True , 符号检验结论)
+       $ a(T_s) = \cosh{\left(T_{s} \omega \right)} $
+       注: 1D 速度子系统的状态系数
+  [ 5] b_1d   (verified: True , 符号检验结论)
+       $ b(T_s) = - \omega \sinh{\left(T_{s} \omega \right)} $
+       注: 1D 速度子系统的输入系数
+  [ 6] u_star   (verified: True , 符号检验结论)
+       $ u^\ast(T_s) = \frac{v_{*} \tanh{\left(\frac{T_{s} \omega}{2} \right)}}{\omega} $
+       注: 周期（一步不变）中立落脚点偏移：v_{k+1} = v_k = v_* 的唯一解
+  [ 7] u_star_taylor5   (verified: True , 符号检验结论)
+       $ u^\ast(T_s)\big|_{T_s\to 0} = \left(\frac{T_{s}^{5} \omega^{4} v_{*}}{240} - \frac{T_{s}^{3} \omega^{2} v_{*}}{24} + \frac{T_{s} v_{*}}{2}\right) + O\left(T_{s}^{6}\right) $
+       注: T_s -> 0 的 5 阶泰勒展开
+  [ 8] u_raibert   (verified: True , 符号检验结论)
+       $ u_{\mathrm{Raibert}} = \frac{T_{s} v_{*}}{2} $
+       注: Raibert 中性落脚点（一阶项）
+  [ 9] u_star_correction   (verified: True , 符号检验结论)
+       $ u^\ast - u_{\mathrm{Raibert}} = - \frac{T_{s}^{3} \omega^{2} v_{*}}{24} + \frac{T_{s}^{5} \omega^{4} v_{*}}{240} + O\left(T_{s}^{7}\right) $
+       注: Raibert 中性点相对精确 LIP 中立点的领头阶误差为 O(T_s^3)
+
+  -- 符号检验（共 10 条，通过 10） ----------------------------
+  [ 1] [PASS] row2_exact_decoupling
+       论断  : $ \left[A_d x_k + B_d(u_k + x_k)\right]_2 - \left(\cosh(\omega T_s)v_k - \omega\sinh(\omega T_s)u_k\right) = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 2] [PASS] row2_independent_of_x
+       论断  : $ \partial v_{k+1}/\partial x_k = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 3] [PASS] a_b_identification
+       论断  : $ v_{k+1} - (a v_k + b u_k) = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 4] [PASS] u_star_solution
+       论断  : $ \mathrm{solve}\left(v_* = \cosh(\omega T_s)v_* - \omega\sinh(\omega T_s)u^\ast\right) - \frac{v_*}{\omega}\tanh\!\left(\frac{\omega T_s}{2}\right) = 0 $
+       化简  : rewrite(exp)+simplify   | 残差为零: True   | 数值抽样: True
+  [ 5] [PASS] u_star_is_fixed_point
+       论断  : $ \cosh(\omega T_s)v_* - \omega\sinh(\omega T_s)u^\ast - v_* = 0 $
+       化简  : rewrite(exp)+simplify   | 残差为零: True   | 数值抽样: True
+  [ 6] [PASS] taylor_first_order_is_raibert
+       论断  : $ \left[u^\ast\right]_{T_s^1} T_s - \tfrac{1}{2}v_* T_s = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 7] [PASS] taylor_no_T0_term
+       论断  : $ \left[u^\ast\right]_{T_s^0} = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 8] [PASS] taylor_no_even_terms
+       论断  : $ \left[u^\ast\right]_{T_s^2} = \left[u^\ast\right]_{T_s^4} = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 9] [PASS] taylor_third_and_fifth_order
+       论断  : $ \left[u^\ast\right]_{T_s^3} = -\frac{v_*\omega^2}{24},\quad\left[u^\ast\right]_{T_s^5} = \frac{v_*\omega^4}{240} $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [10] [PASS] raibert_is_limit
+       论断  : $ \lim_{T_s\to 0^+} u^\ast / T_s - \tfrac{1}{2}v_* = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+
+  >> 条目 3 结论: verified = TRUE
+
+====================================================================================================
+条目 4. L2(a) 一维标量 DARE 的唯一正根 p_star、闭式最优增益 K_star 与闭环极点 lambda_cl
+====================================================================================================
+  [前提] 系统 e_{k+1} = a e_k + b u_k，代价 J = sum (q e_k^2 + r u_k^2)，a, b, q, r > 0。
+
+  -- 公式（LaTeX，共 9 条） ----------------------------------------
+  [ 1] DARE   (verified: True , 定义/给定)
+       $ p = - \frac{a^{2} b^{2} p^{2}}{b^{2} p + r} + a^{2} p + q $
+       注: 一维标量离散代数 Riccati 方程（DARE）
+  [ 2] DARE_quadratic   (verified: True , 符号检验结论)
+       $ 0 = b^{2} p^{2} - p \left(b^{2} q + r \left(a^{2} - 1\right)\right) - q r $
+       注: DARE 清分母（乘以 r + b^2 p > 0）后的等价二次方程
+  [ 3] DARE_discriminant   (verified: True , 符号检验结论)
+       $ \Delta = 4 b^{2} q r + \left(b^{2} q + r \left(a^{2} - 1\right)\right)^{2} $
+       注: 判别式（恒 > 0 ⇒ 两个相异实根）
+  [ 4] p_star   (verified: True , 符号检验结论)
+       $ p^\ast = \frac{b^{2} q + r \left(a^{2} - 1\right) + \sqrt{4 b^{2} q r + \left(b^{2} q + r \left(a^{2} - 1\right)\right)^{2}}}{2 b^{2}} $
+       注: DARE 的唯一正根（稳定化解）
+  [ 5] p_minus   (verified: True , 符号检验结论)
+       $ p^- = \frac{b^{2} q + r \left(a^{2} - 1\right) - \sqrt{4 b^{2} q r + \left(b^{2} q + r \left(a^{2} - 1\right)\right)^{2}}}{2 b^{2}} $
+       注: DARE 的另一（负）根，非稳定化解
+  [ 6] root_product   (verified: True , 符号检验结论)
+       $ p^\ast \cdot p^- = - \frac{q r}{b^{2}} $
+       注: 两根之积为负 ⇒ 二次函数在 0 两侧异号 ⇒ 恰有一个正根（正根唯一）
+  [ 7] K_star   (verified: True , 符号检验结论)
+       $ K^\ast = \frac{a b p^\ast}{r + b^2 p^\ast} = \frac{a^{2} r - b^{2} q - r + \sqrt{a^{4} r^{2} + 2 a^{2} b^{2} q r - 2 a^{2} r^{2} + b^{4} q^{2} + 2 b^{2} q r + r^{2}}}{2 a b r} $
+       注: 闭式最优反馈增益（u_k = -K^* e_k）
+  [ 8] lambda_cl   (verified: True , 符号检验结论)
+       $ \lambda_{\mathrm{cl}} = a - bK^\ast = \frac{a r}{r + b^2 p^\ast} = \frac{a^{2} r + b^{2} q + r - \sqrt{a^{4} r^{2} + 2 a^{2} b^{2} q r - 2 a^{2} r^{2} + b^{4} q^{2} + 2 b^{2} q r + r^{2}}}{2 a r} $
+       注: 闭环极点
+  [ 9] closed_loop_margin   (verified: True , 符号检验结论)
+       $ 1 - \lambda_{\mathrm{cl}}^2 = \frac{q + r\left(K^\ast\right)^2}{p^\ast} > 0 $
+       注: 由 Joseph 形式得闭环渐近稳定（|lambda_cl| < 1），因 p^* > 0 且 q, r > 0
+
+  -- 符号检验（共 17 条，通过 17） ----------------------------
+  [ 1] [PASS] DARE_quadratic_equivalence
+       论断  : $ \left(q + a^2p - \frac{a^2b^2p^2}{r+b^2p} - p\right)\left(r + b^2p\right) + \left\{b^2p^2 - \left[(a^2-1)r + qb^2\right]p - qr\right\} = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 2] [PASS] discriminant_positive
+       论断  : $ \Delta > 0 \quad\forall\, a,b,q,r > 0 $
+       化简  : sympy-boolean   | 残差为零: True   | 数值抽样: True
+  [ 3] [PASS] p_star_is_root
+       论断  : $ b^2(p^\ast)^2 - \left[(a^2-1)r + qb^2\right]p^\ast - qr = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 4] [PASS] p_minus_is_root
+       论断  : $ b^2(p^-)^2 - \left[(a^2-1)r + qb^2\right]p^- - qr = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 5] [PASS] roots_match_sympy_solve
+       论断  : $ \mathrm{solve}\left(b^2p^2 - \left[(a^2-1)r+qb^2\right]p - qr,\, p\right) = \{p^-,\, p^\ast\} $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 6] [PASS] vieta_relations
+       论断  : $ p^\ast + p^- = \frac{(a^2-1)r + qb^2}{b^2},\qquad p^\ast p^- = -\frac{qr}{b^2} $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 7] [PASS] DARE_residual_zero
+       论断  : $ q + a^2p^\ast - \frac{a^2b^2(p^\ast)^2}{r + b^2p^\ast} - p^\ast = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 8] [PASS] roots_generic_form
+       论断  : $ p^{\pm} = \frac{S \pm \sqrt{S^2 + c}}{2b^2},\quad S = (a^2-1)r + qb^2,\ c = 4b^2qr > 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 9] [PASS] p_star_branch_rationalization
+       论断  : $ \left.p^\ast\right|_{S = -S_+} - \frac{c}{2b^2\left(\sqrt{S_+^2 + c} + S_+\right)} = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [10] [PASS] p_star_positive
+       论断  : $ p^\ast > 0\quad\forall\, a,b,q,r > 0 $
+       化简  : sympy-boolean   | 残差为零: True   | 数值抽样: True
+  [11] [PASS] p_minus_branch_rationalization
+       论断  : $ \left.p^-\right|_{S = S_+} + \frac{c}{2b^2\left(\sqrt{S_+^2+c} + S_+\right)} = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [12] [PASS] p_minus_negative
+       论断  : $ p^- < 0\quad\forall\, a,b,q,r > 0 $
+       化简  : sympy-boolean   | 残差为零: True   | 数值抽样: True
+  [13] [PASS] unique_positive_root
+       论断  : $ p^\ast > 0 > p^- \;\Rightarrow\; \text{DARE 正解唯一} $
+       化简  : sympy-boolean   | 残差为零: True   | 数值抽样: True
+  [14] [PASS] lambda_cl_identity
+       论断  : $ \left(a - bK^\ast\right) - \frac{ar}{r + b^2p^\ast} = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [15] [PASS] sign_invariance_in_b
+       论断  : $ p^\ast(-b) = p^\ast(b),\quad \lambda_{\mathrm{cl}}(-b) = \lambda_{\mathrm{cl}}(b),\quad K^\ast(-b) = -K^\ast(b) $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [16] [PASS] joseph_form_consistency
+       论断  : $ p^\ast - \left(q + r (K^\ast)^2 + \lambda_{\mathrm{cl}}^2 p^\ast\right) = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [17] [PASS] closed_loop_stable
+       论断  : $ \left(1 - \lambda_{\mathrm{cl}}^2\right) - \frac{q + r(K^\ast)^2}{p^\ast} = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+
+  >> 条目 4 结论: verified = TRUE
+
+====================================================================================================
+条目 5. 极端参数退化极限（a, b, q, r > 0）：r -> 0+ 的 deadbeat 极限，r -> +oo 的不稳定/稳定开环两分支
+====================================================================================================
+  [前提] 重点：r -> +oo 且 a > 1 时闭环极点有非零极限 1/a（不稳定极点被“反射”到单位圆内）。
+
+  -- 公式（LaTeX，共 12 条） ----------------------------------------
+  [ 1] limit_r0_p   (verified: True , 符号检验结论)
+       $ \lim_{r\to 0^+} p^\ast = q $
+       注: 控制免费时代价只剩状态惩罚一项
+  [ 2] limit_r0_K   (verified: True , 符号检验结论)
+       $ \lim_{r\to 0^+} K^\ast = \frac{a}{b} $
+       注: deadbeat 增益
+  [ 3] limit_r0_lambda   (verified: True , 符号检验结论)
+       $ \lim_{r\to 0^+}\lambda_{\mathrm{cl}} = 0 $
+       注: 一步死拍（deadbeat）：闭环极点落到原点
+  [ 4] limit_rinf_unstable_K   (verified: True , 符号检验结论)
+       $ \lim_{r\to+\infty} K^\ast = \frac{a^2 - 1}{a b}\qquad (a > 1) $
+       注: 开环不稳定时控制不能放弃，增益有非零极限
+  [ 5] limit_rinf_unstable_lambda   (verified: True , 符号检验结论)
+       $ \lim_{r\to+\infty}\lambda_{\mathrm{cl}} = \frac{1}{a}\qquad (a > 1) $
+       注: 不稳定极点 a 被“反射”为 1/a（仍在单位圆内，非零极限！）
+  [ 6] limit_rinf_unstable_p   (verified: True , 符号检验结论)
+       $ p^\ast \sim \frac{a^2 - 1}{b^2}\,r \qquad (a > 1,\ r\to+\infty) $
+       注: 代价函数本身发散，但 K 与 lambda 收敛
+  [ 7] limit_rinf_stable_K   (verified: True , 符号检验结论)
+       $ \lim_{r\to+\infty}K^\ast = 0\qquad (0 < a < 1) $
+       注: 开环已稳定 ⇒ 控制太贵就不控
+  [ 8] limit_rinf_stable_lambda   (verified: True , 符号检验结论)
+       $ \lim_{r\to+\infty}\lambda_{\mathrm{cl}} = a\qquad (0 < a < 1) $
+       注: 闭环退化为开环
+  [ 9] limit_rinf_stable_p   (verified: True , 符号检验结论)
+       $ \lim_{r\to+\infty}p^\ast = \frac{q}{1 - a^2}\qquad (0 < a < 1) $
+       注: 代价收敛为无控的 Lyapunov 解
+  [10] reflection_rule   (verified: True , 符号检验结论)
+       $ \lambda_{\mathrm{cl}}^{r\to\infty} = \begin{cases} a, & 0 < a < 1 \\[1mm] 1/a, & a > 1\end{cases} $
+       注: “不稳定极点反射”规则：稳定模态保持不变，不稳定模态 a 映到 1/a
+  [11] slip_lip_branch   (verified: True , 符号检验结论)
+       $ a(T_s) = \cosh(\omega T_s) > 1 \;\Longrightarrow\; \lim_{r\to\infty}\lambda_{\mathrm{cl}} = \frac{1}{\cosh(\omega T_s)} \ne 0 $
+       注: SLIP-LIP 的 1D 速度子系统对任意 T_s > 0 都开环不稳定，故 r -> oo 时增益不趋于 0
+  [12] slip_lip_K_inf   (verified: True , 符号检验结论)
+       $ \lim_{r\to\infty}K^\ast\Big|_{a=\cosh(\omega T_s)} = \frac{\sinh^{2}{\left(T_{s} \omega \right)}}{b \cosh{\left(T_{s} \omega \right)}} $
+       注: SLIP-LIP 1D 子系统在控制极贵极限下的非零增益（此处仅代入 a = cosh(omega T_s)，b 仍沿用条目 4 的 b > 0 假设；实际 LIP 的 b = -omega sinh(omega T_s) < 0 时 K^* 整体变号而 lambda_cl 不变——见条目 4 的 b -> -b 不变性检验）
+
+  -- 符号检验（共 15 条，通过 15） ----------------------------
+  [ 1] [PASS] limit_r_to_0_p
+       论断  : $ \lim_{r\to 0^+}p^\ast - q = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 2] [PASS] limit_r_to_0_K
+       论断  : $ \lim_{r\to 0^+}K^\ast - a/b = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 3] [PASS] limit_r_to_0_lambda
+       论断  : $ \lim_{r\to 0^+}\lambda_{\mathrm{cl}} - 0 = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 4] [PASS] limit_r_to_inf_unstable_K
+       论断  : $ \lim_{r\to+\infty}K^\ast - \frac{a^2-1}{ab} = 0\quad (a = 1 + d,\ d > 0) $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 5] [PASS] limit_r_to_inf_unstable_lambda
+       论断  : $ \lim_{r\to+\infty}\lambda_{\mathrm{cl}} - \frac{1}{a} = 0\quad (a = 1 + d,\ d > 0) $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 6] [PASS] limit_r_to_inf_unstable_p_rate
+       论断  : $ \lim_{r\to+\infty} p^\ast / r - \frac{a^2-1}{b^2} = 0\quad (a = 1 + d,\ d > 0) $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 7] [PASS] limit_r_to_inf_unstable_lambda_nonzero
+       论断  : $ \lim_{r\to+\infty}\lambda_{\mathrm{cl}}\Big|_{a>1} \ne 0 \;\text{（与 } a<1 \text{ 分支本质不同）} $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 8] [PASS] limit_r_to_inf_stable_K
+       论断  : $ \lim_{r\to+\infty}K^\ast - 0 = 0\quad (a = 1/(1+d),\ d > 0) $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 9] [PASS] limit_r_to_inf_stable_lambda
+       论断  : $ \lim_{r\to+\infty}\lambda_{\mathrm{cl}} - a = 0\quad (a = 1/(1+d),\ d > 0) $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [10] [PASS] limit_r_to_inf_stable_p
+       论断  : $ \lim_{r\to+\infty}p^\ast - \frac{q}{1-a^2} = 0\quad (a = 1/(1+d),\ d > 0) $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [11] [PASS] reflection_rule_consistency
+       论断  : $ \left(\lim_{r\to\infty}\lambda_{\mathrm{cl}}\right)_{a>1}\cdot a = 1\;\wedge\;\left(\lim_{r\to\infty}\lambda_{\mathrm{cl}}\right)_{a<1} = a $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [12] [PASS] slip_lip_a_minus_one_identity
+       论断  : $ \cosh(\omega T_s) - 1 - 2\sinh^2\!\left(\frac{\omega T_s}{2}\right) = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [13] [PASS] slip_lip_a_gt_1
+       论断  : $ a(T_s) = \cosh(\omega T_s) > 1 \quad \forall\, T_s > 0 $
+       化简  : sympy-boolean   | 残差为零: True   | 数值抽样: True
+  [14] [PASS] slip_lip_reflected_pole
+       论断  : $ \lim_{r\to\infty}\lambda_{\mathrm{cl}}\Big|_{a=\cosh(\omega T_s)} = \mathrm{sech}(\omega T_s) \ne 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [15] [PASS] slip_lip_K_inf_closed_form
+       论断  : $ \lim_{r\to\infty}K^\ast\Big|_{a=\cosh(\omega T_s)} - \frac{\sinh^2(\omega T_s)}{b\cosh(\omega T_s)} = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+
+  >> 条目 5 结论: verified = TRUE
+
+====================================================================================================
+条目 6. 2D SLIP-LIP 两步可控性矩阵 C_2 = [B_d, A_d B_d] 的行列式与两步可控性 Gramian W_c(2) 的行列式及其 T_s -> 0+ 领头阶
+====================================================================================================
+  [前提] 小 T_s 下 det(C_2) = O(T_s^3)、det(W_c(2)) = O(T_s^6)，解释了 T_s -> 0 时 Gramian 条件数爆炸（近秩亏）的根源。
+
+  -- 公式（LaTeX，共 11 条） ----------------------------------------
+  [ 1] A_d_B_d   (verified: True , 符号检验结论)
+       $ A_d B_d = \left[\begin{matrix}\cosh{\left(T_{s} \omega \right)} - \cosh{\left(2 T_{s} \omega \right)}\\\omega \left(\sinh{\left(T_{s} \omega \right)} - \sinh{\left(2 T_{s} \omega \right)}\right)\end{matrix}\right] $
+       注: 可控性矩阵第二列
+  [ 2] C_2   (verified: True , 符号检验结论)
+       $ \mathcal{C}_2 = \begin{bmatrix}B_d & A_d B_d\end{bmatrix} = \left[\begin{matrix}1 - \cosh{\left(T_{s} \omega \right)} & \cosh{\left(T_{s} \omega \right)} - \cosh{\left(2 T_{s} \omega \right)}\\- \omega \sinh{\left(T_{s} \omega \right)} & \omega \left(\sinh{\left(T_{s} \omega \right)} - \sinh{\left(2 T_{s} \omega \right)}\right)\end{matrix}\right] $
+       注: 两步可控性（Kalman）矩阵
+  [ 3] det_C_2   (verified: True , 符号检验结论)
+       $ \det \mathcal{C}_2 = - 2 \omega \left(\cosh{\left(T_{s} \omega \right)} - 1\right) \sinh{\left(T_{s} \omega \right)} $
+       注: 两步可控性矩阵行列式（闭式）
+  [ 4] det_C_2_alt   (verified: True , 符号检验结论)
+       $ \det\mathcal{C}_2 = - 4 \omega \sinh^{2}{\left(\frac{T_{s} \omega}{2} \right)} \sinh{\left(T_{s} \omega \right)} $
+       注: 等价紧凑形式（显式负号 ⇒ 对任意 T_s > 0 严格非零 ⇒ 两步可控）
+  [ 5] W_c_2   (verified: True , 符号检验结论)
+       $ W_c(2) = B_d B_d^T + A_d B_d B_d^T A_d^T = \left[\begin{matrix}- 3 \cosh{\left(T_{s} \omega \right)} + \cosh^{2}{\left(2 T_{s} \omega \right)} + \cosh{\left(2 T_{s} \omega \right)} - \cosh{\left(3 T_{s} \omega \right)} + 2 & 4 \omega \left(\cosh{\left(T_{s} \omega \right)} - 1\right) \sinh{\left(T_{s} \omega \right)} \cosh^{2}{\left(T_{s} \omega \right)}\\4 \omega \left(\cosh{\left(T_{s} \omega \right)} - 1\right) \sinh{\left(T_{s} \omega \right)} \cosh^{2}{\left(T_{s} \omega \right)} & \omega^{2} \left(4 \sinh^{2}{\left(T_{s} \omega \right)} - 4 \cosh{\left(T_{s} \omega \right)} + 6\right) \sinh^{2}{\left(T_{s} \omega \right)}\end{matrix}\right] $
+       注: 两步可控性 Gramian
+  [ 6] det_W_c_2   (verified: True , 符号检验结论)
+       $ \det W_c(2) = 4 \omega^{2} \left(\cosh{\left(T_{s} \omega \right)} - 1\right)^{2} \sinh^{2}{\left(T_{s} \omega \right)} $
+       注: = \left(\det\mathcal{C}_2\right)^2
+  [ 7] det_C_2_leading   (verified: True , 符号检验结论)
+       $ \det\mathcal{C}_2\big|_{T_s\to 0^+} = - T_{s}^{3} \omega^{4} + O\left(T_{s}^{5}\right) $
+       注: 精确领头阶 O(T_s^3)
+  [ 8] det_W_c_2_leading   (verified: True , 符号检验结论)
+       $ \det W_c(2)\big|_{T_s\to 0^+} = T_{s}^{6} \omega^{8} + O\left(T_{s}^{8}\right) $
+       注: 精确领头阶 O(T_s^6)
+  [ 9] det_C_2_series   (verified: True , 符号检验结论)
+       $ \det\mathcal{C}_2 = \left(- \frac{T_{s}^{7} \omega^{8}}{40} - \frac{T_{s}^{5} \omega^{6}}{4} - T_{s}^{3} \omega^{4}\right) + O\left(T_{s}^{8}\right) $
+       注: det(C_2) 的 7 阶展开
+  [10] det_W_c_2_series   (verified: True , 符号检验结论)
+       $ \det W_c(2) = \left(\frac{T_{s}^{8} \omega^{10}}{2} + T_{s}^{6} \omega^{8}\right) + O\left(T_{s}^{10}\right) $
+       注: det(W_c(2)) 的 9 阶展开
+  [11] B_d_small_Ts   (verified: True , 符号检验结论)
+       $ B_d(T_s)\big|_{T_s\to 0^+} = \left[\begin{matrix}- \frac{T_{s}^{2} \omega^{2}}{2}\\- T_{s} \omega^{2}\end{matrix}\right] $
+       注: 小 T_s 下输入权限 O(T_s)（位置行更弱，O(T_s^2)）⇒ Gramian 近秩亏
+
+  -- 符号检验（共 13 条，通过 13） ----------------------------
+  [ 1] [PASS] det_C2_closed_form
+       论断  : $ \det\mathcal{C}_2 - 2\omega\sinh(\omega T_s)\left(1 - \cosh(\omega T_s)\right) = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 2] [PASS] det_C2_alt_form
+       论断  : $ 2\omega\sinh(\omega T_s)(1 - \cosh(\omega T_s)) + 4\omega\sinh(\omega T_s)\sinh^2(\omega T_s/2) = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 3] [PASS] gramian_is_C2_C2T
+       论断  : $ W_c(2) - \mathcal{C}_2\mathcal{C}_2^T = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 4] [PASS] det_Wc_equals_det_C2_squared
+       论断  : $ \det W_c(2) - \left(\det \mathcal{C}_2\right)^2 = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 5] [PASS] det_C2_leading_order
+       论断  : $ \lim_{T_s\to 0^+}\frac{\det\mathcal{C}_2}{T_s^3} = -\omega^4 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 6] [PASS] det_C2_leading_order_series
+       论断  : $ \left[\det\mathcal{C}_2\right]_{T_s^3} = -\omega^4 \;\wedge\;\left[\det\mathcal{C}_2\right]_{T_s^{0,1,2}} = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 7] [PASS] det_Wc_leading_order
+       论断  : $ \lim_{T_s\to 0^+}\frac{\det W_c(2)}{T_s^6} = \omega^8 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 8] [PASS] det_Wc_leading_order_series
+       论断  : $ \left[\det W_c(2)\right]_{T_s^6} = \omega^8 \;\wedge\;\left[\det W_c(2)\right]_{T_s^{<6}} = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 9] [PASS] series_consistency
+       论断  : $ \left[\det\mathcal{C}_2\right]_{\le 7} = -\omega^4T_s^3 - \frac{\omega^6T_s^5}{4} - \frac{\omega^8T_s^7}{40},\qquad \left[\det W_c(2)\right]_{\le 8} = \omega^8T_s^6 + \frac{\omega^{10}T_s^8}{2} $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [10] [PASS] controllability_det_strictly_negative
+       论断  : $ \det\mathcal{C}_2 = -4\omega\sinh(\omega T_s)\sinh^2\!\left(\frac{\omega T_s}{2}\right) < 0 \quad\forall\, T_s > 0\;\Rightarrow\; \mathrm{rank}\,\mathcal{C}_2 = 2 $
+       化简  : sympy-boolean   | 残差为零: True   | 数值抽样: True
+  [11] [PASS] gramian_det_strictly_positive
+       论断  : $ \det W_c(2) = \left(\det\mathcal{C}_2\right)^2 > 0\quad\forall\, T_s > 0 \;\Rightarrow\; W_c(2) \succ 0 $
+       化简  : sympy-boolean   | 残差为零: True   | 数值抽样: True
+  [12] [PASS] B_d_small_Ts_order
+       论断  : $ \lim_{T_s\to 0^+} \left[B_d\right]_2 / T_s = -\omega^2 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [13] [PASS] B_d_small_Ts_vector
+       论断  : $ \lim_{T_s\to0^+}\frac{\left[B_d\right]_1}{T_s^2} = -\frac{\omega^2}{2},\qquad \lim_{T_s\to0^+}\frac{\left[B_d\right]_2}{T_s} = -\omega^2 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+
+  >> 条目 6 结论: verified = TRUE
+
+====================================================================================================
+条目 7. 有限时域离散 LQR 的离散 PMP（极小值原理）必要条件与反向 Riccati 递推的精确导出
+====================================================================================================
+  [前提] 以一般 n = 2, m = 1 的符号矩阵 (A, B, Q, R, P_{k+1}) 验证，结论对任意维数同构成立。
+
+  -- 公式（LaTeX，共 10 条） ----------------------------------------
+  [ 1] cost   (verified: True , 定义/给定)
+       $ J = \tfrac{1}{2}x_N^T P_N x_N + \tfrac{1}{2}\sum_{k=0}^{N-1}\left(x_k^T Q x_k + u_k^T R u_k\right) $
+       注: 有限时域二次型代价
+  [ 2] dynamics   (verified: True , 定义/给定)
+       $ x_{k+1} = A x_k + B u_k $
+       注: 线性离散状态方程
+  [ 3] H_k   (verified: True , 定义/给定)
+       $ H_k = \tfrac{1}{2}\left(x_k^T Q x_k + u_k^T R u_k\right) + \lambda_{k+1}^T\left(A x_k + B u_k\right) $
+       注: 离散哈密顿量
+  [ 4] costate   (verified: True , 符号检验结论)
+       $ \lambda_k = \frac{\partial H_k}{\partial x_k} = Q x_k + A^T \lambda_{k+1} $
+       注: 离散协态（伴随）方程
+  [ 5] stationarity   (verified: True , 符号检验结论)
+       $ \frac{\partial H_k}{\partial u_k} = R u_k + B^T \lambda_{k+1} = 0 \;\Longrightarrow\; u_k = -R^{-1}B^T\lambda_{k+1} $
+       注: 驻点（极小值）必要条件
+  [ 6] transversality   (verified: True , 符号检验结论)
+       $ \lambda_N = \frac{\partial}{\partial x_N}\left(\tfrac{1}{2}x_N^T P_N x_N\right) = P_N x_N $
+       注: 终端横截条件
+  [ 7] K_k   (verified: True , 符号检验结论)
+       $ K_k = \left(R + B^T P_{k+1} B\right)^{-1} B^T P_{k+1} A $
+       注: 有限时域最优反馈增益（u_k = -K_k x_k）
+  [ 8] Riccati   (verified: True , 符号检验结论)
+       $ P_k = Q + A^T P_{k+1} A - A^T P_{k+1} B\left(R + B^T P_{k+1} B\right)^{-1} B^T P_{k+1} A $
+       注: 反向离散 Riccati 差分方程（由离散 PMP 精确导出）
+  [ 9] Riccati_joseph   (verified: True , 符号检验结论)
+       $ P_k = Q + K_k^T R K_k + \left(A - BK_k\right)^T P_{k+1}\left(A - BK_k\right) $
+       注: Joseph（平方完成）等价形式
+  [10] DARE_from_Riccati   (verified: True , 符号检验结论)
+       $ P = Q + A^T P A - A^T P B\left(R + B^TPB\right)^{-1}B^TPA $
+       注: 无限时域稳态（P_k = P_{k+1} = P）⇒ 离散代数 Riccati 方程（DARE）；条目 4 为其 n = m = 1 的标量退化
+
+  -- 符号检验（共 12 条，通过 12） ----------------------------
+  [ 1] [PASS] costate_equation
+       论断  : $ \frac{\partial H_k}{\partial x_k} - \left(Q x_k + A^T\lambda_{k+1}\right) = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 2] [PASS] stationarity_condition
+       论断  : $ \frac{\partial H_k}{\partial u_k} - \left(R u_k + B^T\lambda_{k+1}\right) = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 3] [PASS] stationarity_solved
+       论断  : $ \left.u_k\right|_{\partial H/\partial u = 0} + R^{-1}B^T\lambda_{k+1} = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 4] [PASS] convexity_hessian
+       论断  : $ \frac{\partial^2 H_k}{\partial u_k^2} - R = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 5] [PASS] terminal_transversality
+       论断  : $ \frac{\partial}{\partial x_N}\left(\tfrac{1}{2}x_N^TP_Nx_N\right) - P_Nx_N = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 6] [PASS] feedback_gain_from_pmp
+       论断  : $ \left.u_k\right|_{\lambda_{k+1} = P_{k+1}x_{k+1}} + K_k x_k = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 7] [PASS] riccati_recursion_from_pmp
+       论断  : $ \left.\frac{\partial\lambda_k}{\partial x_k}\right|_{\lambda_{k+1}=P_{k+1}x_{k+1}} - \left[Q + A^TP_{k+1}A - A^TP_{k+1}B(R+B^TP_{k+1}B)^{-1}B^TP_{k+1}A\right] = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 8] [PASS] riccati_linear_costate_consistency
+       论断  : $ \lambda_k - P_k x_k = 0 \quad (\text{线性协态假设自洽}) $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [ 9] [PASS] riccati_joseph_equivalence
+       论断  : $ \left[Q + K_k^TRK_k + A_{\mathrm{cl}}^TP_{k+1}A_{\mathrm{cl}}\right] - P_k = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [10] [PASS] riccati_symmetry
+       论断  : $ P_k - P_k^T = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [11] [PASS] riccati_reduces_to_scalar_DARE
+       论断  : $ \left.\left[Q + A^TPA - A^TPB(R+B^TPB)^{-1}B^TPA\right]\right|_{n=m=1} - \left(q + a^2p - \frac{a^2b^2p^2}{r+b^2p}\right) = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+  [12] [PASS] gain_reduces_to_scalar_K
+       论断  : $ \left.K_k\right|_{n=m=1} - \frac{abp}{r + b^2p} = 0 $
+       化简  : pre-simplified   | 残差为零: True   | 数值抽样: True
+
+  >> 条目 7 结论: verified = TRUE
+
+====================================================================================================
+总结
+====================================================================================================
+  条目 1: 15/15 通过  -> verified = TRUE   | SLIP 支撑相非线性动力学 Jacobian、触地初态偏导、离地事件梯度与 Saltati
+  条目 2: 11/11 通过  -> verified = TRUE   | SLIP-LIP 质心水平动力学的符号矩阵指数 A_d(T_s) 与 ZOH 输入矩阵 B_
+  条目 3: 10/10 通过  -> verified = TRUE   | 控制量取相对落脚点偏移 u_k = p_f - x_k 时的精确 1D 解耦、周期中立落脚点
+  条目 4: 17/17 通过  -> verified = TRUE   | L2(a) 一维标量 DARE 的唯一正根 p_star、闭式最优增益 K_star 与闭环
+  条目 5: 15/15 通过  -> verified = TRUE   | 极端参数退化极限（a, b, q, r > 0）：r -> 0+ 的 deadbeat 极限
+  条目 6: 13/13 通过  -> verified = TRUE   | 2D SLIP-LIP 两步可控性矩阵 C_2 = [B_d, A_d B_d] 的行列式与
+  条目 7: 12/12 通过  -> verified = TRUE   | 有限时域离散 LQR 的离散 PMP（极小值原理）必要条件与反向 Riccati 递推的精确
+----------------------------------------------------------------------------------------------------
+  全部条目: 93/93 项符号检验通过
+  ALL VERIFIED = TRUE
+====================================================================================================

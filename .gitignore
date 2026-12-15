@@ -1,0 +1,27 @@
+# Python environments & caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# OS / editor noise
+.DS_Store
+*.swp
+
+# LaTeX build intermediates & local font staging
+report/*.aux
+report/*.log
+report/*.out
+report/*.toc
+report/*.fls
+report/*.fdb_latexmk
+report/*.synctex.gz
+report/hw_refs/
+
+# Local handover archives & duplicate PDFs (keep root submission PDF & report/main_en.pdf)
+*.zip
+report/main.pdf
+report/SA26010030+刘清源+大作业.pdf
+report/SA26010030+刘清源+大作业_中文版.pdf
+交接说明_给同学.md

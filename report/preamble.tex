@@ -1,0 +1,77 @@
+% !TEX TS-program = xelatex
+% Pure monochrome black (#000000), zero-box Chinese academic journal / thesis preamble
+\documentclass[10.5pt,a4paper]{article}
+
+\usepackage[a4paper,top=24mm,bottom=24mm,left=22mm,right=22mm,headheight=14pt]{geometry}
+\usepackage{xeCJK}
+\usepackage{fontspec}
+\usepackage{amsmath,amssymb,amsthm,mathtools,bm}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,multirow,array,longtable}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+
+% Fonts (strictly monochrome black)
+\setmainfont{Times New Roman}
+\setsansfont{Helvetica Neue}
+\setmonofont{Menlo}[Scale=0.86]
+\setCJKmainfont[BoldFont=Heiti SC,ItalicFont=Kaiti SC]{Songti SC}
+\setCJKsansfont{PingFang SC}
+\setCJKmonofont{STFangsong}
+
+\hypersetup{
+  hidelinks,
+  pdftitle={四足机器人单腿落脚点规划：SLIP周期轨道线性化、离散LQR与非对称动态摩擦锥控制},
+  pdfauthor={刘清源 (SA26010030)}
+}
+
+% Header & Footer (pure black, minimal academic style)
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize 中国科学技术大学自动化系《最优控制》课程论文}
+\fancyhead[R]{\footnotesize 四足机器人单腿落脚点规划：SLIP 周期轨道线性化与离散 LQR}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% Section formatting (pure black, no color, no heavy bars)
+\titleformat{\section}{\large\bfseries\sffamily}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries\sffamily}{\thesubsection}{0.5em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries}{\thesubsubsection}{0.4em}{}
+\titlespacing*{\section}{0pt}{14pt plus 3pt minus 2pt}{6pt plus 1pt}
+\titlespacing*{\subsection}{0pt}{10pt plus 2pt minus 1pt}{4pt plus 1pt}
+\titlespacing*{\subsubsection}{0pt}{7pt plus 1pt minus 1pt}{3pt}
+
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{2em}
+\renewcommand{\baselinestretch}{1.24}
+
+% Captions & localized Chinese labels (pure black)
+\renewcommand{\figurename}{图}
+\renewcommand{\tablename}{表}
+\renewcommand{\contentsname}{目\quad 录}
+\renewcommand{\refname}{参考文献}
+\captionsetup{font={small},labelfont={bf},skip=4pt}
+
+% Classical unboxed theorem-like environments (pure black, zero frames)
+\renewcommand{\proofname}{\textbf{证明}}
+\newtheoremstyle{cnthm}{5pt}{5pt}{\normalfont}{}{\bfseries}{：}{0.3em}{}
+\theoremstyle{cnthm}
+\newtheorem{proposition}{命题}[section]
+\newtheorem{remark}{注记}[section]
+\newtheorem{theorem}{定理}[section]
+
+% Math shortcuts
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\T}{\mathsf{T}}
+\newcommand{\dd}{\,\mathrm{d}}
+\DeclareMathOperator{\rank}{rank}
+\DeclareMathOperator{\diag}{diag}
+\DeclareMathOperator{\eig}{eig}
+\DeclareMathOperator{\cond}{cond}
+\DeclareMathOperator{\clip}{clip}

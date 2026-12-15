@@ -1,0 +1,1536 @@
+% !TEX TS-program = xelatex
+% ======================================================================
+%  Discrete-Time LQR and Dynamic Friction-Cone MPC for Quadrupedal
+%  Single-Leg Footstep Planning
+%  Qingyuan Liu -- Department of Automation, USTC
+%  Compile:  tectonic --keep-logs main_en.tex
+% ======================================================================
+\input{preamble_en.tex}
+\graphicspath{{../figures_en/}{../figures/}}
+
+\begin{document}
+
+% ----------------------------------------------------------------------
+% Title block
+% ----------------------------------------------------------------------
+\thispagestyle{plain}
+\begin{center}
+\rule{\textwidth}{0.6pt}\\[10pt]
+{\LARGE\bfseries Discrete-Time LQR and Dynamic Friction-Cone MPC\\[3pt]
+for Quadrupedal Single-Leg Footstep Planning:\\[5pt]}
+{\Large Exact Hybrid Linearization, Energy-Manifold Obstructions,\\[2pt]
+and Active Stiffness Modulation}\\[12pt]
+{\large Qingyuan Liu (SA26010030)}\\[3pt]
+{\small Department of Automation, University of Science and Technology of China (USTC), Hefei, China}\\[2pt]
+{\small Code and data: \url{https://github.com/Tsing-yuan/zuiyoukongzhizuoye}}\\[9pt]
+\rule{\textwidth}{0.4pt}
+\end{center}
+
+\vspace{1mm}
+\noindent{\bfseries Abstract}\quad
+{\small Footstep placement is the cheapest and most direct control authority available to a dynamically running legged robot. Yet discrete-time LQR design around the periodic orbit of the hybrid spring-loaded inverted pendulum (SLIP) with an unactuated point foot conceals several structural obstructions that have not been fully characterized. For a quadrupedal single-leg SLIP ($m = 10\,\mathrm{kg}$, $l_0 = 0.5\,\mathrm{m}$, $k = 4000\,\mathrm{N/m}$, $v_x^{*} = 2.0\,\mathrm{m/s}$), we build a complete design chain on the apex-to-apex Poincar\'e map, from exact hybrid linearization and discrete LQR synthesis to friction-cone constraints and terrain disturbances. On the theoretical side, we prove that conservation of mechanical energy necessarily induces an uncontrollable mode on the unit circle ($\lambda_1 = 1$, measured deviation $4.00\times10^{-15}$). The two-dimensional footstep LQR is therefore not stabilizable, and a general-purpose DARE solver silently returns a spurious solution with residual $1.005$; exact reduction along the iso-energy manifold yields the controllable scalar system $(a_P,b_P) = (1.8883,\,-6.1666)$. We also prove that the lift-off saltation correction is annihilated identically on the apex section, although the correction itself is $O(1)$ ($\|E_s-\Phi\|_F = 4.410$) and omitting it from lift-off-angle sensitivities causes a $21.37\%$ relative error. On the methodological side, we propose two designs. The first is an asymmetric dynamic friction-cone model predictive controller (ADFC-MPC) that uses the full saltation gradient to build state-dependent two-sided safe-angle constraints; it eliminates the lift-off push-off slip exhibited by all four baselines under hard acceleration, widens the violation-free region of attraction by $51.7\%$ at short horizons, and lowers the closed-loop cost from $7.137$ to $6.856$. The second is extension-phase active stiffness modulation, a two-input SLIP whose stiffness channel is $95.89\%$ aligned with the energy normal; over 20 Monte Carlo rough-terrain trials it raises the success rate from $90\%$ to $100\%$ and reduces the apex-height RMSE by $52.16\%$. Every analytical result is cross-checked against step-by-step analytical derivations and 93/93 SymPy symbolic checks, and dynamic programming, Pontryagin multiple shooting and the direct QP agree on the optimal control sequence to $6.11\times10^{-16}$. A continuous-time emulation study yields the critical zero-order-hold sampling period $T_{s,\mathrm{crit}} = 0.05635\,\mathrm{s}$ for deploying a continuous-time gain and shows that the stability boundary lags far behind the performance boundary.\par}
+
+\vspace{2mm}
+\noindent{\small\textbf{Index Terms}\quad Spring-loaded inverted pendulum (SLIP); hybrid systems; saltation matrix; Poincar\'e map; discrete-time LQR; discrete minimum principle; model predictive control; friction cone; controllability Gramian; legged locomotion.\par}
+
+\vspace{1mm}
+\noindent\rule{\textwidth}{0.4pt}
+
+% ======================================================================
+\section{Introduction}
+\label{sec:intro}
+% ======================================================================
+
+\subsection{Problem and Motivation}
+
+When a quadrupedal robot runs at moderate to high speed, its center-of-mass (CoM) dynamics can be condensed into a spring-loaded inverted pendulum (SLIP): a point mass carried by an equivalent massless spring leg~\cite{blickhan1989,geyer2006}. Under the unactuated point-foot assumption, the direction of the ground reaction force during stance is locked to the leg axis, so the robot cannot apply an arbitrary force to its CoM. The only control input that can be chosen freely at each step, at almost no energetic cost, is the touchdown angle $\alpha$ of the swing leg, or equivalently the relative footstep $l_0\sin\alpha$~\cite{raibert1986}. Footstep planning is therefore a discrete-time optimal control problem whose plant is the apex-to-apex Poincar\'e map~\cite{tedrake}, which places it squarely within the scope of periodic-orbit linearization and discrete-time LQR.
+
+Turning this idea into a deployable controller requires overcoming three structural obstructions. First, the lossless SLIP conserves mechanical energy exactly. Any two-dimensional linearization with state $[y_{\mathrm{apex}},\,v_x]$ and the touchdown angle as input must contain an uncontrollable direction, so the DARE has no stabilizing solution, and general-purpose solvers need not report an error. Second, the SLIP is a hybrid system with touchdown and lift-off events, and its linearization requires saltation corrections~\cite{leine2004}; when such a correction may be dropped and when it must not be dropped has to be settled by proof rather than by experience. Third, the friction cone bounds the ratio of tangential to normal force throughout the entire stance phase, and a violation may occur at lift-off rather than at touchdown, in which case a static treatment that constrains only the touchdown angle can fail completely. Classical simplified models such as the Raibert neutral point~\cite{raibert1986} or the linear inverted pendulum (LIP)~\cite{kajita2001} sidestep all three issues, which leaves their validity on the true nonlinear SLIP unguaranteed.
+
+\subsection{Related Work}
+
+The SLIP model was distilled from biomechanical measurements by Blickhan~\cite{blickhan1989}. Seyfarth \emph{et al.} revealed a region of passive self-stability under a fixed touchdown angle~\cite{seyfarth2002}, and Geyer \emph{et al.} showed that a compliant leg explains the basic dynamics of both walking and running~\cite{geyer2006}. Raibert's neutral-footstep rule~\cite{raibert1986} and dynamic quadrupeds such as the MIT Mini Cheetah~\cite{katz2019} demonstrate that gait-level footstep regulation is central to robust running. The LIP~\cite{kajita2001} trades the constant-height assumption for analytical tractability and is the most common reduced model in footstep planning, but it discards spring compression and the flight phase.
+
+For hybrid-system linearization, the saltation matrix provides a general framework for propagating variations across switching surfaces~\cite{leine2004}, and Poincar\'e-map linearization is the standard tool for analyzing the stability of periodic gaits~\cite{tedrake}. In optimal control theory, the connections among the discrete Riccati recursion, dynamic programming and the minimum principle are treated systematically in~\cite{anderson1990,bertsekas}; Kleinman's iteration gives a quadratically convergent Riccati solver~\cite{kleinman1968}; and multiple shooting and direct transcription are mature numerical tools for long-horizon two-point boundary-value problems~\cite{betts2010}. For constraint handling, the equivalence between model predictive control (MPC) with a DARE terminal cost and infinite-horizon LQR is established in~\cite{rawlings2017}; the constrained MPC subproblem reduces to a convex quadratic program whose optimality is characterized by the KKT conditions~\cite{boyd2004}; and the accelerated first-order method FISTA~\cite{beck2009} offers a lightweight solver for box-constrained QPs. These works each address one facet of the present problem, but none treats the conservation-induced uncontrollable structure, the validity boundary of the saltation correction, and the asymmetry of in-stance friction violation within a single framework.
+
+\subsection{Contributions}
+
+The contributions of this paper are summarized as follows; each is supported by symbolic proofs and numerical evidence in later sections.
+
+\begin{enumerate}[leftmargin=2.4em,itemsep=2pt,topsep=3pt,label=\textbf{C\arabic*}]
+\item \textbf{Conservation-induced uncontrollability and the two faces of saltation.} We prove that the Poincar\'e linearization of the lossless SLIP must contain an uncontrollable mode on the unit circle and give an exact one-dimensional reduction along the iso-energy manifold (Proposition~\ref{prop:energy}). We prove that the lift-off saltation correction is annihilated identically on the apex section, and we quantify why it cannot be omitted from lift-off-angle sensitivities (Proposition~\ref{prop:salt}). Evidence: Tables~\ref{tab:salt} and~\ref{tab:uncontrollable}.
+\item \textbf{Asymmetric dynamic friction-cone MPC (ADFC-MPC).} We identify from measurement the two-sided, asymmetric mechanism of friction violation, derive state-dependent two-sided linear safe-angle constraints from the full saltation gradient, and close a receding-horizon loop with the DARE solution as terminal cost. Evidence: Tables~\ref{tab:five} and~\ref{tab:roa}, and Figs.~\ref{fig:f07} and~\ref{fig:f08}.
+\item \textbf{Extension-phase active stiffness modulation with orthogonal two-input decoupling.} We introduce stance-phase stiffness modulation as a second, work-producing input, prove that it opens the energy direction and is nearly orthogonal to the touchdown-angle channel, and use it to reject terrain-induced energy offsets that the passive SLIP cannot remove. Evidence: Tables~\ref{tab:decouple} and~\ref{tab:terrain}, and Fig.~\ref{fig:f09}.
+\end{enumerate}
+
+\noindent In addition, we establish three-way consistency among dynamic programming, the minimum principle and the direct method, quantify the U-shaped dependence of the controllability-Gramian condition number on the sampling time, and compare continuous-time gain emulation with exact discrete-time design.
+
+\subsection{Organization}
+
+Section~\ref{sec:theory} develops the hybrid SLIP model, states the four core propositions, and presents the analytical derivations and their symbolic verification. Section~\ref{sec:orbit} computes the nominal periodic orbit, performs the Poincar\'e linearization, and validates the Riccati solvers along three independent tracks. Section~\ref{sec:verify} reports structural verification checks and analyzes the effect of the sampling time on controllability, gain and realizability. Section~\ref{sec:footstep} treats the analytical LQR for a given step time and the friction-cone-constrained ADFC-MPC. Section~\ref{sec:mpc} establishes the MPC--LQR equivalence and studies active energy regulation on rough terrain. Section~\ref{sec:emulation} contrasts continuous-time gain emulation with exact discrete-time LQR. Section~\ref{sec:conclusion} concludes the paper. The appendices document reproducibility, the auxiliary-tool interaction log with its independent technical audit, and a one-page error diagnosis report.
+
+% ======================================================================
+\section{Hybrid SLIP Dynamics and Analytical Properties}
+\label{sec:theory}
+% ======================================================================
+
+This section formulates the SLIP hybrid dynamics and the Poincar\'e map, then states the four propositions on which all subsequent designs rely. Complete step-by-step derivations are given on seven analytical derivation pages (Figs.~\ref{fig:hw1}--\ref{fig:hw7}) and are re-verified item by item with SymPy (Table~\ref{tab:symcheck}).
+
+\subsection{Hybrid SLIP Dynamics and the Apex-to-Apex Poincar\'e Map}
+
+Let the state be $s = [x,\,y,\,v_x,\,v_y]^{\T}$. During stance the foot is fixed at the origin and the leg length is $l = \sqrt{x^2+y^2}$. The flight dynamics are $\dot s = f_{\mathrm{fl}}(s) = [v_x,\,v_y,\,0,\,-g]^{\T}$. We take the apex ($v_y = 0$) as the Poincar\'e section and denote the section state by $z_k = [h_k,\,v_k]^{\T}$, where $h_k$ and $v_k$ are the apex height and horizontal velocity; the control is the touchdown angle $u_k = \alpha_k$. The swing leg is protracted at angle $\alpha$ and touches down when the CoM height reaches $l_0\cos\alpha$, so the fall time and the initial stance state are
+\begin{equation}
+\tau_1(h,\alpha) = \sqrt{\frac{2\,(h - l_0\cos\alpha)}{g}},\qquad
+s_0(z,\alpha) = \begin{bmatrix} -l_0\sin\alpha & l_0\cos\alpha & v & -g\,\tau_1(h,\alpha)\end{bmatrix}^{\T}.
+\label{eq:s0}
+\end{equation}
+During stance the spring can only be compressed, and its force points from the foot to the CoM:
+\begin{equation}
+\dot s = f_{\mathrm{st}}(s) =
+\begin{bmatrix} v_x & v_y & \dfrac{(k+\Delta k)(l_0 - l)}{m\,l}\,x\,\mathbf{1}[l<l_0] & \dfrac{(k+\Delta k)(l_0-l)}{m\,l}\,y\,\mathbf{1}[l<l_0] - g\end{bmatrix}^{\T},
+\label{eq:stance}
+\end{equation}
+where the unilateral indicator $\mathbf{1}[l<l_0]$ excludes the non-physical tensile force that would arise if the leg extended beyond its rest length, and $\Delta k$ is the extension-phase stiffness modulation introduced in Section~\ref{sec:terrain} ($\Delta k \equiv 0$ for the passive SLIP). From \eqref{eq:stance} the ground-reaction-force ratio is
+\begin{equation}
+\frac{|F_x|}{F_z} = \frac{|x|}{y} = |\tan\theta(t)|,
+\label{eq:friction}
+\end{equation}
+that is, the instantaneous friction demand equals the tangent of the leg inclination $\theta(t)$. This identity is the starting point of the friction-cone analysis in Section~\ref{sec:adfc}. The lift-off switching surface is $g_{\mathrm{lo}}(s) = l - l_0 = 0$, with transversality condition $\nabla g_{\mathrm{lo}}^{\T}f_{\mathrm{st}} = \dot l > 0$. After lift-off, energy conservation gives the next apex directly, and the Poincar\'e map is
+\begin{equation}
+z_{k+1} = P(z_k,u_k) = z^{+}\!\big(\varphi_{\mathrm{st}}^{T_{\mathrm{st}}}(s_0(z_k,u_k))\big),\qquad
+z^{+}(s) = \Big[\,y + \frac{v_y^2}{2g},\ \ v_x\,\Big]^{\T},
+\label{eq:poincare}
+\end{equation}
+where $\varphi_{\mathrm{st}}^{t}$ is the stance flow and the stance duration $T_{\mathrm{st}}$ is determined implicitly by the lift-off event. The nominal periodic orbit is a fixed point $z^{*} = P(z^{*},u^{*})$.
+
+Linearizing \eqref{eq:poincare} at the fixed point requires a three-stage chain rule. From \eqref{eq:s0}, let $S_{0z} = \partial s_0/\partial z$ and $S_{0u} = \partial s_0/\partial\alpha$; the $(4,1)$ entry of $S_{0z}$ is the fall-time variation $-1/\tau_1$. Let $\Phi$ be the solution at time $T_{\mathrm{st}}$ of the stance variational equation $\dot\Phi = J_{\mathrm{st}}\Phi$, $\Phi(0) = I_4$; let $f_{\mathrm{lo}}$ be the vector field at lift-off; and let $D = \partial z^{+}/\partial s$. Passing from the fixed-duration flow map to variations that land on the lift-off surface requires a rank-one event-time correction:
+\begin{equation}
+E_s = \Phi - f_{\mathrm{lo}}\,\frac{\nabla g_{\mathrm{lo}}^{\T}\Phi}{\nabla g_{\mathrm{lo}}^{\T}f_{\mathrm{lo}}},\qquad
+A_P = D\,E_s\,S_{0z},\qquad B_P = D\,E_s\,S_{0u}.
+\label{eq:APBP}
+\end{equation}
+Explicit component-wise derivatives of the Jacobian $J_{\mathrm{st}}$ and of $S_{0z}$, $S_{0u}$ are given on derivation pages~1--2 (Figs.~\ref{fig:hw1}--\ref{fig:hw2}).
+
+\subsection{Core Analytical Results}
+
+\begin{proposition}[Two faces of the saltation correction]
+\label{prop:salt}
+On the apex section, $D f_{\mathrm{lo}} \equiv 0$; hence $D E_s \equiv D\Phi$, and the apex map in \eqref{eq:APBP} may be computed without the event-time correction. The correction term $E_s - \Phi$ itself, however, is in general $O(1)$; any quantity that depends on the four-dimensional lift-off state (for example, the sensitivity of the lift-off angle $\theta_{\mathrm{lo}}$) must use the full $E_s$.
+\end{proposition}
+
+\begin{proof}
+The apex invariants are $\eta(s) = y + v_y^2/(2g)$ and $v_x$, and the two rows of $D$ are exactly $\nabla\eta^{\T}$ and $\nabla v_x^{\T}$. At lift-off, $l = l_0$ makes the spring force vanish, so $f_{\mathrm{lo}} = f_{\mathrm{fl}}$. The Lie derivatives along the flight vector field satisfy $\mathcal{L}_{f_{\mathrm{fl}}}\eta = v_y - v_y = 0$ and $\mathcal{L}_{f_{\mathrm{fl}}}v_x = 0$, whence $D f_{\mathrm{lo}} = 0$; substituting into \eqref{eq:APBP} gives $DE_s = D\Phi$. The lift-off angle $\theta_{\mathrm{lo}} = -\arctan(x/y)$ is not an invariant of the flight flow, so its gradient has in general a nonzero inner product with $f_{\mathrm{lo}}$ and the rank-one correction survives.
+\end{proof}
+
+The physical meaning of Proposition~\ref{prop:salt} is that the apex is defined by the zero crossing of $v_y$: a small shift of the event time along the orbit does not change the apex itself and therefore has no first-order effect on the apex state, whereas the leg attitude at lift-off moves directly with the event time. The numerical results in Section~\ref{sec:lin} show that this distinction produces a $21.37\%$ relative error in the lift-off-angle sensitivity.
+
+\begin{proposition}[Conservation-induced unit-circle uncontrollable mode and iso-energy reduction]
+\label{prop:energy}
+Suppose the SLIP is lossless, i.e., $E(P(z,u)) = E(z)$ with $E(h,v) = mgh + \tfrac12 mv^2$. Let $w_E^{\T} = [mg,\ mv_x^{*}]$ be the energy gradient. Then
+\begin{equation}
+w_E^{\T}A_P = w_E^{\T},\qquad w_E^{\T}B_P = 0 .
+\label{eq:wEAB}
+\end{equation}
+Consequently, $\lambda_1 = 1$ is an eigenvalue of $A_P$ and the corresponding mode is uncontrollable; under any feedback $u = -Kz$ the closed loop retains the eigenvalue $1$, and for $Q\succ0$ the DARE has no stabilizing solution. Moreover, the iso-energy tangent vector $p_{\mathrm{tan}} = [-v_x^{*}/g,\ 1]^{\T}$ is a right eigenvector of $A_P$, and reduction along it yields
+\begin{equation}
+\delta v_{k+1} = a_P\,\delta v_k + b_P\,\delta\alpha_k,\qquad a_P = \tr A_P - 1 = \det A_P,\quad b_P = [B_P]_2 ,
+\label{eq:1dslip}
+\end{equation}
+which is completely controllable whenever $b_P \neq 0$.
+\end{proposition}
+
+\begin{proof}
+Taking the total differential of $E(P(z,u)) = E(z)$ at $(z^{*},u^{*})$ gives $\nabla E^{\T}(A_P\delta z + B_P\delta u) = \nabla E^{\T}\delta z$ for all $(\delta z,\delta u)$; setting $\delta u = 0$ and $\delta z = 0$ in turn yields \eqref{eq:wEAB}. In closed loop, $w_E^{\T}(A_P - B_PK) = w_E^{\T} - (w_E^{\T}B_P)K = w_E^{\T}$. By the PBH test, $w_E^{\T}[\,A_P - I,\ B_P\,] = 0$ implies $\rank[\,A_P - I,\ B_P\,] < 2$. The other eigenvalue of $A_P$ is $\tr A_P - 1$ and the product of the two eigenvalues is $\det A_P$, so $a_P = \tr A_P - 1 = \det A_P$; its right eigenvector is orthogonal to $w_E$ and is therefore $p_{\mathrm{tan}}$.
+\end{proof}
+
+\begin{remark}[Exact discretization of SLIP-LIP, relative-footstep decoupling, and the Raibert neutral point]
+\label{rem:lip}
+Under the constant-height LIP approximation~\cite{kajita2001} with height $z_0$, the continuous model of the state $[x_{\mathrm{com}} - x_{\mathrm{cop}},\ v]^{\T}$ and its zero-order-hold (ZOH) discretization are
+\begin{equation}
+A_c = \begin{bmatrix}0&1\\ \omega^2&0\end{bmatrix},\ \
+B_c = \begin{bmatrix}0\\ -\omega^2\end{bmatrix},\ \
+A_d(T_s) = \begin{bmatrix}\cosh\omega T_s & \omega^{-1}\sinh\omega T_s\\ \omega\sinh\omega T_s & \cosh\omega T_s\end{bmatrix},\ \
+B_d(T_s) = \begin{bmatrix}1-\cosh\omega T_s\\ -\omega\sinh\omega T_s\end{bmatrix},
+\label{eq:AdBd}
+\end{equation}
+where $\omega = \sqrt{g/z_0}$. If the control is chosen as the body-relative footstep $u_k = p_{f,k} - x_k$, the position coupling in the velocity row cancels exactly:
+\begin{equation}
+v_{k+1} = \cosh(\omega T_s)\,v_k - \omega\sinh(\omega T_s)\,u_k ,
+\label{eq:vdecouple}
+\end{equation}
+which is an identity induced by the choice of coordinates, not an approximation. Setting $v_{k+1} = v_k = v_{*}$ gives the periodic neutral footstep and its expansion
+\begin{equation}
+u^{*}(T_s) = \frac{v_{*}}{\omega}\tanh\frac{\omega T_s}{2} = \frac{v_{*}T_s}{2} - \frac{v_{*}\omega^2T_s^3}{24} + \frac{v_{*}\omega^4T_s^5}{240} + O(T_s^{7}),
+\label{eq:ustar}
+\end{equation}
+whose first-order term is exactly the Raibert neutral footstep $\tfrac12 v_{*}T_s$~\cite{raibert1986}; all even-order terms vanish. At the nominal stance duration $T_s = 0.1647\,\mathrm{s}$, the exact value $u^{*}/v_{*} = 0.07828\,\mathrm{s}$ differs from the Raibert approximation $0.08233\,\mathrm{s}$ by $5.18\%$.
+\end{remark}
+
+\begin{proposition}[Closed-form scalar DARE and extreme-weight limits]
+\label{prop:dare}
+For the scalar system $x_{k+1} = a x_k + b u_k$ ($b\neq0$) with cost $\tfrac12\sum_k(q x_k^2 + r u_k^2)$ ($q,r>0$), the DARE
+\begin{equation}
+p = q + a^2 p - \frac{a^2b^2p^2}{r + b^2p}
+\label{eq:dare1d}
+\end{equation}
+has exactly one positive root,
+\begin{equation}
+p^{*} = \frac{(a^2-1)r + qb^2 + \sqrt{\left[(a^2-1)r+qb^2\right]^2 + 4b^2qr}}{2b^2},\qquad
+K^{*} = \frac{ab\,p^{*}}{r + b^2p^{*}},\qquad
+\lambda_{\mathrm{cl}} = \frac{a\,r}{r + b^2p^{*}},
+\label{eq:pstar}
+\end{equation}
+and $1 - \lambda_{\mathrm{cl}}^2 = (q + rK^{*2})/p^{*} > 0$, so the closed loop is always stable. As $r\to0^{+}$, $p^{*}\to q$, $K^{*}\to a/b$ and $\lambda_{\mathrm{cl}}\to0$ (deadbeat); as $r\to+\infty$,
+\begin{equation}
+\lim_{r\to\infty}\lambda_{\mathrm{cl}} =
+\begin{cases}
+a, & |a|<1\ \ (K^{*}\to0),\\
+1/a, & |a|>1\ \ (K^{*}\to(a^2-1)/(ab)\neq0).
+\end{cases}
+\label{eq:liminf}
+\end{equation}
+\end{proposition}
+
+\begin{proof}
+Multiplying both sides of \eqref{eq:dare1d} by $r + b^2p > 0$ gives the quadratic $b^2p^2 - [(a^2-1)r + qb^2]p - qr = 0$. By Vieta's formulas the product of the roots is $-qr/b^2 < 0$, so exactly one root is positive. Closed-loop stability follows directly from the Joseph form $p^{*} = q + rK^{*2} + \lambda_{\mathrm{cl}}^2p^{*}$. As $r\to0^{+}$ the quadratic degenerates to $b^2p(p - q) = 0$. As $r\to\infty$, if $|a|>1$ then $p^{*}\sim(a^2-1)r/b^2$, and substituting into $\lambda_{\mathrm{cl}}$ gives $1/a$; if $|a|<1$ then $p^{*}$ remains bounded and $\lambda_{\mathrm{cl}}\to a$.
+\end{proof}
+
+The limit \eqref{eq:liminf} shows that even as the control cost tends to infinity, the optimal controller must reflect the unstable pole $a$ exactly to $1/a$ rather than leave the plant in open loop. For SLIP-LIP, $a = \cosh(\omega T_s) > 1$ always holds, so the design always lies on the unstable branch.
+
+\begin{proposition}[Equivalence of the discrete minimum principle and the backward Riccati recursion]
+\label{prop:pmp}
+Consider $x_{k+1} = Ax_k + Bu_k$ with $x_0$ given and free terminal state, and the finite-horizon cost $J = \tfrac12x_N^{\T}P_Nx_N + \tfrac12\sum_{k=0}^{N-1}(x_k^{\T}Qx_k + u_k^{\T}Ru_k)$ with $Q,P_N\succeq0$ and $R\succ0$. Define the discrete Hamiltonian
+\begin{equation}
+H_k = \tfrac12\left(x_k^{\T}Qx_k + u_k^{\T}Ru_k\right) + \lambda_{k+1}^{\T}\left(Ax_k + Bu_k\right).
+\label{eq:Hk}
+\end{equation}
+The necessary conditions of the discrete minimum principle are
+\begin{align}
+x_{k+1} &= \partial H_k/\partial\lambda_{k+1} = Ax_k + Bu_k, \label{eq:pmp1}\\
+\lambda_k &= \partial H_k/\partial x_k = Qx_k + A^{\T}\lambda_{k+1}, \label{eq:pmp2}\\
+0 &= \partial H_k/\partial u_k = Ru_k + B^{\T}\lambda_{k+1}, \label{eq:pmp3}\\
+\lambda_N &= P_Nx_N . \label{eq:pmp4}
+\end{align}
+Under the linear-costate ansatz $\lambda_k = P_kx_k$, these conditions are exactly equivalent to the backward Riccati recursion
+\begin{equation}
+P_k = Q + A^{\T}P_{k+1}A - A^{\T}P_{k+1}B\left(R + B^{\T}P_{k+1}B\right)^{-1}B^{\T}P_{k+1}A,\qquad
+u_k = -\left(R + B^{\T}P_{k+1}B\right)^{-1}B^{\T}P_{k+1}A\,x_k ,
+\label{eq:riccati}
+\end{equation}
+with the transversality condition \eqref{eq:pmp4} supplying the terminal value. Since $\partial^2H_k/\partial u_k^2 = R\succ0$, the necessary conditions are also sufficient for this convex quadratic problem.
+\end{proposition}
+
+\begin{proof}
+Substituting $\lambda_{k+1} = P_{k+1}x_{k+1}$ and \eqref{eq:pmp1} into \eqref{eq:pmp3} and solving for $u_k$ gives the feedback law in \eqref{eq:riccati}. Substituting that law into \eqref{eq:pmp2} shows that $\lambda_k$ is a linear function of $x_k$ whose coefficient is precisely $P_k$ in \eqref{eq:riccati}, so the linear-costate ansatz is self-consistent. For $n = m = 1$, \eqref{eq:riccati} reduces to the fixed-point form of \eqref{eq:dare1d}.
+\end{proof}
+
+When $P_N$ is chosen as the DARE solution, \eqref{eq:riccati} is at its fixed point and $P_k$ remains unchanged for every $k$. This fact underpins the MPC--LQR equivalence of Section~\ref{sec:equiv}.
+
+\subsection{Symbolic Verification and Three-Way Alignment}
+
+Every analytical derivation was redone in SymPy 1.14.0 and certified by assertion-based checks: 79 formulas across 7 modules, with all 93 checks passing. Table~\ref{tab:symcheck} maps each module to its derivation page, the corresponding result in the text, and its numerical evidence; together these form a three-way alignment of analytical derivation, symbolic computation and numerical measurement.
+
+\begin{table}[!htbp]
+\centering
+\caption{Summary of SymPy symbolic verification (93/93 checks passed) and its three-way alignment with the analytical derivations and numerical evidence.}
+\label{tab:symcheck}
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}cL{0.285\textwidth}cccl@{}}
+\toprule
+\textbf{Module} & \textbf{Symbolic derivation} & \textbf{Formulas} & \textbf{Checks} & \textbf{Page / result} & \textbf{Numerical alignment}\\
+\midrule
+1 & Stance Jacobian, touchdown-state variation, lift-off saltation & 20 & 15 & p.~1--2 / Prop.~\ref{prop:salt} & variational vs.\ finite difference $2.97\times10^{-9}$\\
+2 & SLIP-LIP matrix exponential $A_d(T_s)$, $B_d(T_s)$ & 8 & 11 & p.~4 / Rem.~\ref{rem:lip} & vs.\ \texttt{expm}: $2.22\times10^{-16}$\\
+3 & Exact relative-footstep decoupling and Raibert neutral point & 9 & 10 & p.~4 / Rem.~\ref{rem:lip} & four analytic residuals $\le8.88\times10^{-15}$\\
+4 & Unique positive root of scalar DARE, gain and closed-loop pole & 9 & 17 & p.~5 / Prop.~\ref{prop:dare} & four DARE solvers agree to $1.78\times10^{-15}$\\
+5 & Degenerate limits $r\to0^{+}$ and $r\to\infty$ & 12 & 15 & p.~5 / Prop.~\ref{prop:dare} & limit errors $\le 2.02\times10^{-5}$\\
+6 & Two-step controllability matrix and Gramian, leading order as $T_s\to0^{+}$ & 11 & 13 & p.~4 / Sec.~\ref{sec:ts} & U-shaped Gramian condition number\\
+7 & Discrete minimum principle $\Leftrightarrow$ backward Riccati recursion & 10 & 12 & p.~6 / Prop.~\ref{prop:pmp} & three tracks agree to $6.11\times10^{-16}$\\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{Total}} & \textbf{79} & \textbf{93} & & \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsection{Analytical Derivations}
+\label{sec:derivations}
+
+Figures~\ref{fig:hw1}--\ref{fig:hw7} present a seven-page step-by-step derivation of every core proposition and design formula in this paper. Page~1 starts from the stance Newton equations and the conservative potential and differentiates term by term via the chain rule to obtain the symmetric elastic stiffness block $M_{\mathrm{st}}$ and the continuous variational equation. Page~2 derives the touchdown partial derivatives $S_{0z}$, $S_{0u}$, the saltation matrix $E_s$ from the total differential of the lift-off surface, and the annihilation identity $Df_{\mathrm{lo}}\equiv0$. Page~3 uses energy conservation to prove the unit-circle uncontrollable mode $\lambda_1=1$, PBH non-stabilizability, and the exact one-dimensional reduction on the iso-energy tangent space. Page~4 computes the SLIP-LIP matrix exponential and ZOH integral by power series, derives the body-relative footstep decoupling, the third-order Taylor expansion of the Raibert neutral point, and the leading order of the two-step controllability Gramian as $T_s\to0^{+}$. Page~5 reduces the scalar DARE to a quadratic, proves the uniqueness of its positive root, and derives the two-branch degenerate limits by Taylor expansion as $r\to0^{+}$ and $r\to+\infty$ (distinguishing $|a|>1$ from $|a|<1$). Page~6 derives the first-order necessary conditions of the discrete minimum principle (DPMP) by Lagrange multipliers and discrete summation by parts, proves the equivalence with the backward Riccati recursion by the sweep method, and explains the ill-conditioning mechanism of symplectic shooting. Page~7 develops the saltation chain rule for the asymmetric dynamic lift-off friction cone of ADFC-MPC, the energy-normal decomposition of extension-phase active stiffness modulation, and the negative-real-axis flip instability of a ZOH-deployed CARE gain.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.96\textwidth,height=0.88\textheight,keepaspectratio]{handwritten_derivation_p1.jpg}
+\caption{Analytical derivation (1/7): SLIP stance-phase dynamics, conservative potential, and component-wise chain-rule differentiation of the stiffness Jacobian $M_{\mathrm{st}}$ (Table~\ref{tab:symcheck}, module~1).}
+\label{fig:hw1}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.96\textwidth,height=0.88\textheight,keepaspectratio]{handwritten_derivation_p2.jpg}
+\caption{Analytical derivation (2/7): touchdown partial derivatives $S_{0z}$, $S_{0u}$, the saltation matrix $E_s$ from the total differential of the lift-off surface, and the proof of $Df_{\mathrm{lo}}\equiv0$ (Proposition~\ref{prop:salt}).}
+\label{fig:hw2}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.96\textwidth,height=0.88\textheight,keepaspectratio]{handwritten_derivation_p3.jpg}
+\caption{Analytical derivation (3/7): conservation-induced unit-circle uncontrollable mode $\lambda_1=1$, the PBH test, and exact one-dimensional iso-energy reduction (Proposition~\ref{prop:energy}).}
+\label{fig:hw3}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.96\textwidth,height=0.88\textheight,keepaspectratio]{handwritten_derivation_p4.jpg}
+\caption{Analytical derivation (4/7): power-series evaluation of the SLIP-LIP matrix exponential, exact relative-footstep decoupling, third-order Taylor expansion of the Raibert neutral point, and the leading order of the two-step Gramian as $T_s\to0^{+}$ (Remark~\ref{rem:lip}; Table~\ref{tab:symcheck}, modules~2, 3 and~6).}
+\label{fig:hw4}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.96\textwidth,height=0.88\textheight,keepaspectratio]{handwritten_derivation_p5.jpg}
+\caption{Analytical derivation (5/7): closed-form scalar DARE, Vieta-based proof of the unique positive root, and two-branch Taylor limits as $r\to0^{+}$ and $r\to+\infty$ (Proposition~\ref{prop:dare}; Table~\ref{tab:symcheck}, modules~4--5).}
+\label{fig:hw5}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.96\textwidth,height=0.88\textheight,keepaspectratio]{handwritten_derivation_p6.jpg}
+\caption{Analytical derivation (6/7): variational derivation of the discrete minimum principle by summation by parts, sweep-method proof of equivalence with the backward Riccati recursion, and ill-conditioning of the dual modes in symplectic shooting (Proposition~\ref{prop:pmp}; Table~\ref{tab:symcheck}, module~7).}
+\label{fig:hw6}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.96\textwidth,height=0.88\textheight,keepaspectratio]{handwritten_derivation_p7.jpg}
+\caption{Analytical derivation (7/7): saltation chain rule for the ADFC-MPC lift-off friction cone, energy-normal controllability decomposition of extension-phase active stiffness modulation, and negative-real-axis flip instability of a ZOH-deployed CARE gain (Eq.~\eqref{eq:amin}, Sections~\ref{sec:terrain} and~\ref{sec:emulation}).}
+\label{fig:hw7}
+\end{figure}
+\clearpage
+
+% ======================================================================
+\section{Periodic Orbit, Variational Linearization, and Riccati/Dual-Track Verification}
+\label{sec:orbit}
+% ======================================================================
+
+\subsection{Physical Parameters and the Nominal Periodic Orbit}
+
+Table~\ref{tab:params} lists all physical parameters. Two dimensionless numbers characterize the kinematic similarity of the SLIP: the relative leg stiffness $\tilde k = kl_0/(mg) = 20.39$ lies within the typical range $10$--$30$ of dynamic runners, and the Froude number $\mathrm{Fr} = (v_x^{*})^2/(gl_0) = 0.8155 > 0.5$ places the operating point in the running regime. An equivalent single-leg mass of $10\,\mathrm{kg}$ corresponds to a small-to-medium quadruped of about $20\,\mathrm{kg}$ in a diagonal trot, of the same order as the Mini Cheetah~\cite{katz2019}; since similarity is governed by the dimensionless numbers, the conclusions transfer to other platforms by similarity transformation.
+
+\begin{table}[!htbp]
+\centering
+\caption{SLIP physical parameters, derived quantities and dimensionless numbers.}
+\label{tab:params}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lll@{\qquad}lll@{}}
+\toprule
+\textbf{Symbol} & \textbf{Meaning} & \textbf{Value} & \textbf{Symbol} & \textbf{Meaning} & \textbf{Value}\\
+\midrule
+$m$ & equivalent single-leg mass & $10.0\,\mathrm{kg}$ & $\omega_0 = \sqrt{k/m}$ & axial leg natural frequency & $20.00\,\mathrm{rad/s}$\\
+$g$ & gravitational acceleration & $9.81\,\mathrm{m/s^2}$ & $\tilde k = kl_0/(mg)$ & relative leg stiffness & $20.39$\\
+$l_0$ & leg rest length & $0.5\,\mathrm{m}$ & $\mathrm{Fr} = v_x^{*2}/(gl_0)$ & Froude number & $0.8155$\\
+$k$ & leg stiffness & $4000\,\mathrm{N/m}$ & $z_0$ & equivalent LIP CoM height & $0.4232\,\mathrm{m}$\\
+$y^{*}_{\mathrm{apex}}$ & nominal apex height & $0.58\,\mathrm{m}$ & $\omega = \sqrt{g/z_0}$ & LIP characteristic frequency & $4.815\,\mathrm{rad/s}$\\
+$v_x^{*}$ & nominal horizontal velocity & $2.0\,\mathrm{m/s}$ & $\Delta t$ & integration step & $2\times10^{-4}\,\mathrm{s}$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+The periodic orbit of the lossless SLIP must be found by one-dimensional shooting. By Proposition~\ref{prop:energy}, once $v_{k+1} = v_k$, conservation automatically ensures $h_{k+1} = h_k$, so the two periodicity conditions provide only one independent equation; two-dimensional shooting for $(h^{*},\alpha^{*})$ has a Jacobian of rank one everywhere, and Newton's method must fail. We therefore fix both $(y^{*}_{\mathrm{apex}},v_x^{*})$ and solve $P_v(z^{*},\alpha^{*}) = v_x^{*}$ on $[5^\circ,40^\circ]$ by Brent's method, which converges in 6 iterations; the residual of $P_h$ serves as an independent check of conservation. Table~\ref{tab:orbit} summarizes the solution.
+
+\begin{table}[!htbp]
+\centering
+\caption{Nominal periodic orbit, periodicity residuals and cross-solver validation.}
+\label{tab:orbit}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}ll@{\qquad}ll@{}}
+\toprule
+\textbf{Quantity} & \textbf{Value} & \textbf{Quantity} & \textbf{Value}\\
+\midrule
+touchdown angle $\alpha^{*}$ & $0.3110\,\mathrm{rad} = 17.82^\circ$ & $P_h(z^{*},\alpha^{*}) - y^{*}_{\mathrm{apex}}$ & $-6.66\times10^{-16}$\\
+lift-off angle $\theta_{\mathrm{lo}}$ & $-17.82^\circ$ & $P_v(z^{*},\alpha^{*}) - v_x^{*}$ & $-4.84\times10^{-14}$\\
+stance / single flight duration & $0.1647\,\mathrm{s}$ / $0.1456\,\mathrm{s}$ & $\theta_{\mathrm{lo}} + \alpha^{*}$ & $1.42\times10^{-14}$\\
+gait period $T_{\mathrm{step}}$ / step length & $0.4559\,\mathrm{s}$ / $0.9117\,\mathrm{m}$ & $\det\Phi - 1$ (Liouville) & $-4.84\times10^{-14}$\\
+duty factor $\beta$ & $0.3612$ & flight-time asymmetry & $-2.00\times10^{-15}$\\
+max.\ compression $l_{\min}$ / ratio & $0.3911\,\mathrm{m}$ / $21.77\%$ & $\alpha^{*}$: RK4 vs.\ DOP853 & $9.91\times10^{-13}$\\
+peak normal force $F_{z,\max}$ & $435.4\,\mathrm{N}$ ($4.439\,mg$) & cross-solver event deviation & $3.65\times10^{-12}$\\
+min.\ normal force $F_{z,\min}$ & $2.11\times10^{-13}\,\mathrm{N}$ & rel.\ energy error (RK4 / DOP853) & $-1.33\times10^{-14}$ / $-1.29\times10^{-12}$\\
+friction demand $\bar\mu_{\mathrm{req}}$ & $0.3214 = \tan\alpha^{*}$ & pointwise energy residual (RK4) & $2.10\times10^{-13}$\\
+\midrule
+\multicolumn{4}{@{}p{0.97\textwidth}@{}}{All 8 physical-plausibility criteria pass: $F_{z,\min}\ge0$; $y_{\min}>0$; $l_{\min}>0.5\,l_0$; compression ratio $<30\%$; $\bar\mu_{\mathrm{req}}<0.8$; duty factor $<1$; $v_x^{+}>0$; $|\Delta E/E|<10^{-10}$.}\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.96\textwidth]{fig01_slip_schematic_and_orbit.png}
+\caption{SLIP hybrid system and nominal periodic orbit ($2\times2$ panels). (a) Flight--touchdown--stance--lift-off cycle, marking the touchdown angle $\alpha_{\mathrm{td}} = 17.82^\circ$, the lift-off angle $\theta_{\mathrm{lo}} = -17.82^\circ$, the maximum compression $l_{\min} = 0.3911\,\mathrm{m}$ and the Poincar\'e section $\Sigma_{\mathrm{apex}}$. (b) CoM trajectory $(x,y)$ and stance leg length $l(t)$ (right axis). (c) Stance ground reaction forces $F_z(t)$, $F_x(t)$ (left axis) and instantaneous friction ratio $|F_x/F_z|$ (right axis; peak $0.3214 = \tan\alpha^{*}$). (d) Relative mechanical-energy error over a full cycle (custom RK4 $1.33\times10^{-14}$; SciPy DOP853 $1.29\times10^{-12}$).}
+\label{fig:f01}
+\end{figure}
+
+Figure~\ref{fig:f01} confirms that the nominal orbit is physically feasible and numerically trustworthy. In panel~(b) the CoM trajectory is exactly mirror-symmetric about mid-stance, and the leg length $l(t)$ follows a single compress--rebound arc whose $21.77\%$ compression keeps the spring in its linear range. In panel~(c), $F_z$ vanishes exactly at both ends, confirming the correct implementation of the unilateral spring; moreover, the instantaneous friction ratio peaks simultaneously at touchdown and lift-off and approaches zero at mid-stance, so the critical instants of the friction cone are precisely the two events, which directly motivates the two-sided constraints of Section~\ref{sec:adfc}. Panel~(d) shows that the custom RK4 integrator with bisection event location keeps the energy residual at the $10^{-14}$ level throughout, with no systematic drift.
+
+\subsection{Saltation Linearization and Numerical Confirmation of the Uncontrollable Mode}
+\label{sec:lin}
+
+Integrating the variational equations according to \eqref{eq:APBP} gives
+\begin{equation}
+A_P = \begin{bmatrix} 1.125 & -0.1557\\ -0.6115 & 1.764\end{bmatrix},\qquad
+B_P = \begin{bmatrix} 1.257\\ -6.167\end{bmatrix},
+\label{eq:APBPnum}
+\end{equation}
+which deviate from central differences ($\epsilon = 10^{-6}$) by $\|A_P - A_P^{\mathrm{fd}}\|_F = 2.97\times10^{-9}$ and $\|B_P - B_P^{\mathrm{fd}}\|_F = 3.86\times10^{-9}$, consistent with the theoretical accuracy of the difference scheme. From \eqref{eq:APBPnum}, $\tr A_P - \det A_P = 1.000$, confirming $\spec A_P = \{1,\,a_P\}$ with $a_P = 1.8883$ and $b_P = -6.1666$. Computing $a_P$ in three ways---via collinearity with $p_{\mathrm{tan}}$, as the non-unit eigenvalue, and as $\tr A_P - 1$---gives a collinearity residual of $6.81\times10^{-14}$ and a difference of $4.69\times10^{-14}$ from the non-unit eigenvalue.
+
+Table~\ref{tab:salt} quantifies the two faces of Proposition~\ref{prop:salt}. On the apex map, omitting the lift-off correction changes the result only at machine precision; on the lift-off-angle sensitivity, omitting it produces an absolute deviation of $0.1529$, a $21.37\%$ relative error. On the touchdown side, the fall-time variation $-1/\tau_1 = -6.868$ likewise cannot be omitted: doing so zeroes the entire first column of $A_P$ and causes an $O(1)$ error of $1.280$.
+
+\begin{table}[!htbp]
+\centering
+\caption{Two faces of the saltation correction: identical annihilation on the apex map versus indispensability in the lift-off-angle sensitivity.}
+\label{tab:salt}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccc@{}}
+\toprule
+\textbf{Quantity} & \textbf{Full $E_s$} & \textbf{Correction omitted ($\Phi$)} & \textbf{Central-difference reference} & \textbf{Error from omission}\\
+\midrule
+$\partial\theta_{\mathrm{lo}}/\partial y_{\mathrm{apex}}$ & $0.2864$ & $0.2630$ & $0.2864$ & $0.02347$\\
+$\partial\theta_{\mathrm{lo}}/\partial v_x$ & $-0.3577$ & $-0.4341$ & $-0.3577$ & $0.07642$\\
+$\partial\theta_{\mathrm{lo}}/\partial\alpha$ & $1.888$ & $2.041$ & $1.888$ & $0.1529$ ($21.37\%$)\\
+max.\ deviation from reference & $1.55\times10^{-9}$ & $0.1529$ & -- & --\\
+\midrule
+\multicolumn{5}{@{}p{0.97\textwidth}@{}}{Apex section: $\|Df_{\mathrm{lo}}\| = 2.98\times10^{-14}$, $\|A_P - A_P^{\mathrm{no\text{-}salt}}\| = 8.16\times10^{-16}$, $\|B_P - B_P^{\mathrm{no\text{-}salt}}\| = 1.11\times10^{-15}$, whereas the correction itself satisfies $\|E_s - \Phi\|_F = 4.410$.}\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Every assertion of Proposition~\ref{prop:energy} is confirmed numerically (Table~\ref{tab:uncontrollable}). Notably, when the SciPy routine \texttt{solve\_discrete\_are} is called directly with $(A_P,B_P,Q = I_2,R = 1)$, it raises no exception and instead returns a matrix with $\|P\|_F = 1.41\times10^{8}$, an independently computed DARE residual of $1.005$, and an induced closed-loop spectral radius of $1 - 2.73\times10^{-14}$, leaving the uncontrollable energy mode untouched. Attaching an independent residual certificate to toolbox output is therefore a necessary engineering practice.
+
+\begin{table}[!htbp]
+\centering
+\caption{Evidence that the two-dimensional footstep LQR is uncontrollable, and refutation of the spurious solution returned by a general-purpose DARE solver.}
+\label{tab:uncontrollable}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcl@{}}
+\toprule
+\textbf{Check} & \textbf{Measured} & \textbf{Theoretical expectation}\\
+\midrule
+$\spec A_P$ & $\{1.000,\ 1.888\}$, $|\lambda_1 - 1| = 4.00\times10^{-15}$ & $\{1,\ a_P\}$\\
+$\|w_E^{\T}A_P - w_E^{\T}\|$ / $|w_E^{\T}B_P|$ & $7.54\times10^{-12}$ / $1.37\times10^{-11}$ & both $0$\\
+singular values of $[B_P,\ A_PB_P]$ & $13.45$, $1.37\times10^{-13}$ & rank one\\
+\midrule
+general-purpose solver output: $\|P\|_F$ / $\cond(P)$ & $1.41\times10^{8}$ / $1.30\times10^{8}$ & numerical divergence\\
+independently computed DARE residual & $1.005$ & should be $0$\\
+closed-loop eigenvalues & $\{1 - 2.73\times10^{-14},\ 0.04283\}$ & uncontrollable mode not stabilized\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+A passive-stability sweep further demonstrates the need for active footstep control. On a $6\times8 = 48$-point grid in the $(k,v_x^{*})$ plane, periodic orbits exist at every point, but only 10 satisfy the passive self-stability condition $|a_P|<1$. These points cluster in the large-touchdown-angle, high-speed region; their mean friction demand is $0.6357$ (maximum $1.018$), $57.8\%$ higher than the mean $0.4029$ of the passively unstable points and beyond the available friction of common surfaces. In other words, passive self-stability is bought with high friction demand; stabilizing the unstable mode $a_P = 1.8883$ by one-dimensional feedback at the low-friction-demand nominal operating point ($\bar\mu_{\mathrm{req}} = 0.3214$) is the more practical engineering choice.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.96\textwidth]{fig02_linearization_and_passive_stability.png}
+\caption{Linearization accuracy, saltation mechanism and passive-stability map ($1\times3$ panels). (a) Log-scale bar chart of linearization errors: full saltation variation vs.\ central difference ($2.97\times10^{-9}$); lift-off-angle sensitivity with full $E_s$ ($1.55\times10^{-9}$) vs.\ with $\Phi$ ($0.1529$, $21.37\%$ relative); omission of the touchdown event term ($1.280$); and the residual of the spurious two-dimensional DARE solution ($1.005$). (b) Passive-stability map $|a_P|$ over the 48-point $(k,v_x^{*})$ grid (log color scale), overlaid with the stability boundary $|a_P| = 1$ and contours of $\mu_{\mathrm{req}}$. (c) Reduced eigenvalue $a_P(k)$ of the true SLIP versus the SLIP-LIP approximation $\cosh(\omega T_{\mathrm{st}})$ under a stiffness sweep, with their relative deviation (right axis).}
+\label{fig:f02}
+\end{figure}
+
+Figure~\ref{fig:f02} supports these conclusions from three angles. Panel~(a) juxtaposes the exact linearization with the various omissions: the former errs at the $10^{-9}$ level, whereas the latter all jump to $O(0.1)$--$O(1)$. Panel~(b) shows that $|a_P|$ decreases monotonically with both increasing stiffness and increasing speed (from $3.646$ to $0.541$), while $\mu_{\mathrm{req}}$ rises sharply with speed, so the passively stable region and the low-friction feasible region ($\mu_{\mathrm{req}}<0.45$) barely intersect. Panel~(c) shows that at nominal stiffness the SLIP-LIP value $1.331$ is $41.9\%$ below the true value $1.888$ (relative to the approximation), and about $17\%$ deviation remains even at $20\,\mathrm{kN/m}$; spring compression and vertical motion cannot be neglected.
+
+\subsection{Three-Level DARE Solution}
+
+Three solver levels are run in parallel on the same problems: the closed form \eqref{eq:pstar} for the scalar case (symbolic level); custom value iteration and Kleinman--Newton iteration~\cite{kleinman1968} (custom numerical level); and the Schur-based \texttt{solve\_discrete\_are} (toolbox level). The plants are the one-dimensional reduced SLIP ($q = 10$, $r = 1$) and the two-dimensional SLIP-LIP ($Q = \diag(10,2)$, $R = 1$, $T_s = T_{\mathrm{st}}$); results are listed in Table~\ref{tab:dare}.
+
+\begin{table}[!htbp]
+\centering
+\caption{Three-level DARE solution comparison.}
+\label{tab:dare}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llcccc@{}}
+\toprule
+\textbf{Plant} & \textbf{Solver} & \textbf{Iterations} & \textbf{Time / ms} & \textbf{DARE residual} & \textbf{Convergence order}\\
+\midrule
+\multirow{4}{*}{1-D reduced SLIP} & closed-form analytic & 0 & $0.00617$ & $0$ & direct\\
+ & custom value iteration & 4 & $0.04750$ & $1.78\times10^{-15}$ & linear\\
+ & custom Kleinman--Newton & 2 & $0.1060$ & $0$ & quadratic\\
+ & SciPy & -- & $0.2858$ & $1.78\times10^{-15}$ & direct\\
+\midrule
+\multirow{3}{*}{2-D SLIP-LIP} & custom value iteration & 47 & $0.3699$ & $7.21\times10^{-14}$ & linear\\
+ & custom Kleinman--Newton & 6 & $0.2108$ & $2.93\times10^{-14}$ & quadratic\\
+ & SciPy & -- & $0.1890$ & $1.46\times10^{-14}$ & direct\\
+\midrule
+\multicolumn{6}{@{}p{0.97\textwidth}@{}}{1-D: maximum pairwise deviation among the four solvers $1.78\times10^{-15}$; $p^{*} = 10.09$, $K^{*} = -0.3054\,\mathrm{rad/(m/s)}$, $\lambda_{\mathrm{cl}} = 0.004907$. 2-D: maximum pairwise deviation among the three solvers $1.71\times10^{-13}$; $K = [-1.449,\ -0.3455]$, $\rho(A_{\mathrm{cl}}) = 0.6944$.}\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+The residual histories quantitatively confirm the convergence orders. In the late stage of the two-dimensional value iteration, the ratio of successive residuals settles at $0.4823$, matching the theoretical rate $\rho(A_{\mathrm{cl}})^2 = 0.4823$. The Kleinman--Newton residual sequence is $75.31\to8.053\to0.5513\to4.38\times10^{-3}\to2.91\times10^{-7}\to2.93\times10^{-14}$; the last three steps gain approximately $2.4$, $6.5$ and $13.5$ significant digits, the hallmark of quadratic convergence. The one-dimensional closed form returns the exact solution in $6.17\,\mu\mathrm{s}$, about 46 times faster than the toolbox.
+
+\subsection{Theory--Numerics Dual-Track Verification and the Collapse of Symplectic Shooting}
+\label{sec:dual}
+
+Following Proposition~\ref{prop:pmp}, we solve the same finite-horizon problem (two-dimensional SLIP-LIP, $N = 15$, $x_0 = [0.05,\ 0.5]^{\T}$) along five tracks: T1, dynamic-programming backward Riccati recursion~\cite{bertsekas}; T2, single shooting on the minimum-principle conditions; T3, block-banded multiple shooting on the minimum-principle conditions~\cite{betts2010}; T4, the KKT system of the dense direct QP~\cite{boyd2004}; and T5, the direct method with BFGS. Results are given in Table~\ref{tab:dualtrack}.
+
+\begin{table}[!htbp]
+\centering
+\caption{Theory--numerics dual-track verification ($N = 15$, two terminal weights).}
+\label{tab:dualtrack}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccc@{}}
+\toprule
+\textbf{Track} & \textbf{$|J - J_{\mathrm{DP}}|$} & \textbf{$\|U - U_{\mathrm{DP}}\|_\infty$} & \textbf{max.\ relative PMP residual} & \textbf{System condition number}\\
+\midrule
+\multicolumn{5}{@{}l}{\itshape (a) $P_N = P_{\mathrm{DARE}}$, $J_{\mathrm{DP}} = 0.4090$}\\
+T1 dynamic-programming Riccati & reference & reference & $4.75\times10^{-15}$ & --\\
+T3 PMP block multiple shooting & $3.33\times10^{-16}$ & $6.11\times10^{-16}$ & $1.07\times10^{-15}$ & $4383$\\
+T4 direct QP-KKT & $3.89\times10^{-16}$ & $1.18\times10^{-16}$ & $9.34\times10^{-16}$ & $4384$\\
+T5 direct $+$ BFGS & $3.98\times10^{-9}$ & $1.73\times10^{-5}$ & -- & $3.59\times10^{10}$\\
+T2 PMP single shooting & $5.45\times10^{16}$ & $4.24\times10^{7}$ & $0.9662$ & $1.02\times10^{19}$\\
+\midrule
+\multicolumn{5}{@{}l}{\itshape (b) $P_N = Q$, $J_{\mathrm{DP}} = 0.4090$}\\
+T3 PMP block multiple shooting & $1.67\times10^{-16}$ & $4.44\times10^{-16}$ & $1.15\times10^{-15}$ & $1994$\\
+T4 direct QP-KKT & $2.78\times10^{-16}$ & $8.33\times10^{-17}$ & $1.25\times10^{-15}$ & $1289$\\
+T5 direct $+$ BFGS & $1.89\times10^{-9}$ & $9.30\times10^{-6}$ & -- & $1.87\times10^{10}$\\
+\midrule
+\multicolumn{5}{@{}p{0.97\textwidth}@{}}{Lagrange multiplier vs.\ costate: $\max_k\|\lambda_{k+1} - \nu_k\|_\infty = 4.44\times10^{-15}$ (a) / $2.66\times10^{-15}$ (b). Transversality residual: dynamic programming $0$; multiple shooting and QP-KKT $3.47\times10^{-18}$. Multiple-shooting system dimension 64, sparsity $6.79\%$.}\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Table~\ref{tab:dualtrack} supports three conclusions. First, three mathematically independent routes---dynamic programming, variational necessary conditions and constrained-optimization KKT conditions---agree on the optimal control sequence to $6.11\times10^{-16}$. Second, the Lagrange multipliers $\nu_k$ of the direct method's equality constraints coincide with the indirect costates $\lambda_{k+1}$ to $4.44\times10^{-15}$, a numerical confirmation of the identity between Lagrange duality and Pontryagin costates that also validates the derivation of \eqref{eq:pmp2}--\eqref{eq:pmp4} in reverse. Third, the dense Hessian of the direct method has condition number $3.59\times10^{10}$; BFGS stops under its own termination criterion with an input deviation of $1.73\times10^{-5}$ while the cost deviation is only $3.98\times10^{-9}$, indicating that it has reached the flat valley around the optimum but that an unpreconditioned quasi-Newton method cannot resolve the valley direction.
+
+The failure of single shooting must be located precisely. At $N = 15$ its cost reaches $5.45\times10^{16}$, yet its dynamics and stationarity residuals are exactly zero, so the formulas are correct and the problem is purely one of numerical linear algebra. Over $N = 5,10,\ldots,40$ we simultaneously monitor the condition number $\cond(M)$ of the shooting Jacobian, the condition number of the symplectic propagator $\Phi = T^{N}$ (where $T$ is the state--costate Hamiltonian transfer matrix), the amplification factor $\rho(T)^{N}$, and the actual input error $\mathrm{err}_U$; see Table~\ref{tab:shooting}.
+
+\begin{table}[!htbp]
+\centering
+\caption{Collapse mechanism of symplectic shooting (shooting-sweep plant $\rho(A_{\mathrm{cl}}) = 0.6754$, $\rho(T) = 11.76$).}
+\label{tab:shooting}
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}ccccccccc@{}}
+\toprule
+& \multicolumn{5}{c}{\textbf{Single shooting}} & \multicolumn{3}{c}{\textbf{Block-banded multiple shooting}}\\
+\cmidrule(lr){2-6}\cmidrule(lr){7-9}
+$N$ & $\cond(M)$ & $\cond(\Phi)$ & $\rho(T)^{N}$ & $\varepsilon_{\mathrm{mach}}\rho(T)^{N}$ & $\mathrm{err}_U$ & Dimension & $\cond_{\mathrm{sys}}$ & $\mathrm{err}_U$\\
+\midrule
+$5$  & $3.82\times10^{5}$  & $7.96\times10^{10}$ & $2.82\times10^{5}$  & $6.27\times10^{-11}$ & $5.87\times10^{-12}$ & $24$  & $5341$ & $2.50\times10^{-16}$\\
+$10$ & $1.21\times10^{10}$ & $5.70\times10^{16}$ & $6.34\times10^{10}$ & $1.41\times10^{-5}$  & $1.31\times10^{-7}$  & $44$  & $5576$ & $2.22\times10^{-16}$\\
+$15$ & $3.81\times10^{14}$ & $5.12\times10^{17}$ & $1.42\times10^{16}$ & $3.161$              & $0.1738$             & $64$  & $5603$ & $2.22\times10^{-16}$\\
+$20$ & $4.64\times10^{18}$ & $1.09\times10^{18}$ & $3.20\times10^{21}$ & $7.10\times10^{5}$   & $1.41\times10^{5}$   & $84$  & $5607$ & $2.08\times10^{-16}$\\
+$25$ & $3.20\times10^{17}$ & $1.80\times10^{18}$ & $7.18\times10^{26}$ & $1.59\times10^{11}$  & $5.31\times10^{10}$  & $104$ & $5607$ & $2.64\times10^{-16}$\\
+$30$ & $4.68\times10^{17}$ & $2.34\times10^{18}$ & $1.61\times10^{32}$ & $3.58\times10^{16}$  & $1.16\times10^{14}$  & $124$ & $5608$ & $1.94\times10^{-16}$\\
+$35$ & $1.98\times10^{17}$ & $1.53\times10^{19}$ & $3.62\times10^{37}$ & $8.04\times10^{21}$  & $1.43\times10^{21}$  & $144$ & $5608$ & $1.53\times10^{-16}$\\
+$40$ & $1.16\times10^{18}$ & $9.65\times10^{18}$ & $8.14\times10^{42}$ & $1.81\times10^{27}$  & $7.04\times10^{26}$  & $164$ & $5608$ & $1.94\times10^{-16}$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+The sweep refutes the common explanation that the shooting Jacobian becomes singular. $\cond(M)$ reaches $4.64\times10^{18}$ at $N = 20$ and then falls back to $1.98\times10^{17}$ at $N = 35$, oscillating non-monotonically, because the amplification factor of the unstable subspace appears in every column of $M$ and largely cancels in column ratios. In contrast, $\mathrm{err}_U$ is of the same order as $\varepsilon_{\mathrm{mach}}\rho(T)^{N}$ at all 8 values of $N$, showing that the error stems from catastrophic cancellation when forming and solving the symplectic propagator $\Phi$, whose entries are huge in magnitude yet mutually balanced. Because $T$ is symplectic, its eigenvalues occur in reciprocal pairs, and invertibility of $A$ (SLIP-LIP satisfies $\det A_d = 1$) does not mitigate this mechanism. Block-banded multiple shooting solves the state and costate equations jointly over the whole horizon without forming $T^{N}$; its condition number saturates from $5341$ to $5608$ (a change below $5\%$), and its error stays at machine precision.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.96\textwidth]{fig03_dual_track_and_riccati_convergence.png}
+\caption{Three-level DARE convergence, theory--numerics dual-track verification and the collapse mechanism of symplectic shooting ($2\times2$ panels). (a) Two-dimensional DARE residual convergence: custom value iteration (47 steps, linear) vs.\ Kleinman--Newton (6 steps, quadratic, down to $10^{-15}$). (b) At $N = 15$, the optimal controls $u_k$ (left axis) and costates/multipliers $\lambda_{k+1} = \nu_k$ (right axis) of dynamic programming, PMP multiple shooting and direct QP-KKT coincide. (c) Sweep over $N = 5\ldots40$: $\cond(M)$ oscillates non-monotonically, while $\mathrm{err}_U$ tracks $\varepsilon_{\mathrm{mach}}\rho(T)^{N}$ up to $7.04\times10^{26}$; the block multiple-shooting error stays below $2.64\times10^{-16}$. (d) The finite-horizon Riccati recursion converges exponentially to $P_{\mathrm{DARE}}$ as $\rho(A_{\mathrm{cl}})^{2N}$ when $P_N = Q$, and is a machine-precision fixed point when $P_N = P_{\mathrm{DARE}}$.}
+\label{fig:f03}
+\end{figure}
+
+Figure~\ref{fig:f03} gathers this numerical evidence. Panels~(a) and~(b) correspond to the convergence-order comparison of Table~\ref{tab:dare} and the three-way coincidence of Table~\ref{tab:dualtrack}. Panel~(c) displays on semi-log axes how $\mathrm{err}_U$ grows in parallel with the theoretical error bound while $\cond(M)$ zigzags. Panel~(d) shows that with $P_N = Q$, $\|P_0 - P_{\mathrm{DARE}}\|_F$ decays exponentially from $20.58$ at $N = 1$ to $5.27\times10^{-10}$ at $N = 35$, whereas with $P_N = P_{\mathrm{DARE}}$ the deviation stays at machine precision for every $N$; this is the numerical basis of the equivalence result in Section~\ref{sec:equiv}.
+
+\subsection{Extreme-Weight Degeneration and Nonlinear Closed-Loop Robustness}
+\label{sec:degen}
+
+We solve the closed-form DARE at 49 points over $r/q\in[10^{-6},10^{6}]$ at an open-loop-unstable operating point ($v_x^{*} = 2.0\,\mathrm{m/s}$, $a_P = 1.8883$) and a passively stable one ($v_x^{*} = 5.5\,\mathrm{m/s}$, $a_P = 0.6777$). Table~\ref{tab:degen} shows that both limits reproduce the predictions of Proposition~\ref{prop:dare} to within $2.02\times10^{-5}$, and that the qualitative difference between the two branches is cleanly separated: on the unstable branch the closed-loop pole converges to the nonzero value $1/a_P = 0.5296$ and the gain stays at $(a^2-1)/(ab)$, whereas on the stable branch the gain tends to zero and the pole returns to its open-loop value. Over all 49 points, the gain deviation between the closed form and the toolbox does not exceed $6.08\times10^{-12}$.
+
+\begin{table}[!htbp]
+\centering
+\caption{Extreme-weight degeneration test (measured / theoretical limit; absolute error in parentheses).}
+\label{tab:degen}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lllll@{}}
+\toprule
+\textbf{Operating point} & \textbf{$K^{*}$, $r/q = 10^{-6}$} & \textbf{$\lambda_{\mathrm{cl}}$, $r/q = 10^{-6}$} & \textbf{$K^{*}$, $r/q = 10^{6}$} & \textbf{$\lambda_{\mathrm{cl}}$, $r/q = 10^{6}$}\\
+\midrule
+unstable branch & $-0.3062$ / $a/b$ & $4.97\times10^{-8}$ / $0$ & $-0.2203$ / $\frac{a^2-1}{ab}$ & $0.5296$ / $1/a$\\
+$a_P = 1.8883$ & ($8.05\times10^{-9}$) & ($4.97\times10^{-8}$) & ($1.27\times10^{-6}$) & ($7.85\times10^{-6}$)\\
+\midrule
+stable branch & $-0.1687$ / $a/b$ & $4.20\times10^{-8}$ / $0$ & $-5.03\times10^{-6}$ / $0$ & $0.6777$ / $a$\\
+$a_P = 0.6777$ & ($1.05\times10^{-8}$) & ($4.20\times10^{-8}$) & ($5.03\times10^{-6}$) & ($2.02\times10^{-5}$)\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.96\textwidth]{fig04_extreme_parameter_degeneration.png}
+\caption{Extreme-weight degeneration curves ($1\times2$ panels). (a) Optimal gain $|K^{*}|$ versus $r/q$ across 12 decades at the open-loop-unstable point ($a_P = 1.8883$) and the passively stable point ($a_P = 0.6777$): as $r/q\to\infty$, the unstable branch saturates at the nonzero gain $0.2203$ while the stable branch tends to $0$. (b) Corresponding closed-loop pole $\lambda_{\mathrm{cl}}$: both branches tend to deadbeat at the left end; at the right end the unstable branch saturates at the mirror pole $1/a_P = 0.5296$ and the stable branch returns to the open-loop pole $0.6777$.}
+\label{fig:f04}
+\end{figure}
+
+Figure~\ref{fig:f04} displays this two-branch structure. In panel~(a), when control is very cheap the two curves approach the deadbeat gains $0.3062$ and $0.1687$; when control is very expensive, $|K^{*}|$ on the stable branch falls along a log-linear line to zero, whereas the unstable branch stays on a plateau at $0.2203$, because abandoning control would make the infinite-horizon cost diverge. In panel~(b) the two S-shaped pole curves saturate at the right end at the mirror point $0.5296$ and at the open-loop pole $0.6777$, respectively.
+
+We deploy the one-dimensional reduced DLQR designed from \eqref{eq:1dslip} ($K = -0.3054\,\mathrm{rad/(m/s)}$, $\lambda_{\mathrm{cl}} = 0.004907$) back on the full nonlinear hybrid SLIP and roll out 15 steps for $\delta v_0\in\{\pm0.3,\pm0.5,\pm0.8\}\,\mathrm{m/s}$ under two initial-state constructions: \texttt{iso\_energy} sets $y_{\mathrm{apex},0} = y^{*} - (v_x^{*}/g)\delta v_0$ by a first-order iso-energy correction, and \texttt{fixed\_apex} keeps $y_{\mathrm{apex},0} = y^{*}$. Results are given in Table~\ref{tab:nlclosed}.
+
+\begin{table}[!htbp]
+\centering
+\caption{Nonlinear SLIP closed-loop robustness: open loop versus one-dimensional DLQR under 12 perturbations.}
+\label{tab:nlclosed}
+\footnotesize
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}ccccc@{\qquad}ccccc@{}}
+\toprule
+\multicolumn{5}{c}{\textbf{\texttt{iso\_energy}}} & \multicolumn{5}{c}{\textbf{\texttt{fixed\_apex}}}\\
+\cmidrule(lr){1-5}\cmidrule(lr){6-10}
+$\delta v_0$ & CL steps & conv.\ step & $\delta v_{\mathrm{final}}$ & OL fall step & $\delta v_0$ & CL steps & conv.\ step & $\delta v_{\mathrm{final}}$ & OL fall step\\
+\midrule
+$-0.8$ & 15 & 2 & $-0.01830$  & 2 & $-0.8$ & 1  & -- & $-0.1109$ & 2\\
+$-0.5$ & 15 & 2 & $-0.007537$ & 2 & $-0.5$ & 6  & -- & $+0.1017$ & 3\\
+$-0.3$ & 15 & 1 & $-0.002779$ & 3 & $-0.3$ & 15 & 1  & $+0.04459$ & 3\\
+$+0.3$ & 15 & 1 & $-0.002779$ & 2 & $+0.3$ & 15 & 2  & $-0.03420$ & 2\\
+$+0.5$ & 15 & 2 & $-0.007537$ & 0 & $+0.5$ & 15 & -- & $-0.05445$ & 2\\
+$+0.8$ & 0  & -- & --        & 0 & $+0.8$ & 15 & -- & $-0.1184$ & 1\\
+\midrule
+\multicolumn{10}{@{}p{0.97\textwidth}@{}}{CL: closed loop (steps completed); OL: open loop. All 12 open-loop runs fall within 0--3 steps. In closed loop, the \texttt{iso\_energy} cases with $|\delta v_0|\le0.5$ converge to $|\delta v|<0.05\,\mathrm{m/s}$ within 1--2 steps; the per-step relative mechanical-energy error is bounded by $3.28\times10^{-14}$.}\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+The non-convergent cases in Table~\ref{tab:nlclosed} all lie outside the physical feasibility boundary of the SLIP rather than reflecting a flaw in the controller design. Under \texttt{iso\_energy}, $\delta v_0 = +0.8$ gives $y_{\mathrm{apex},0} = 0.4169\,\mathrm{m}$, below the touchdown height $l_0\cos\alpha^{*} = 0.4760\,\mathrm{m}$, so the initial state has no flight phase. Under \texttt{fixed\_apex}, $\delta v_0 = -0.8$ starts with $12.80\,\mathrm{J}$ less energy than nominal; the apex height required to run at $v_x^{*}$, $0.4495\,\mathrm{m}$, lies below the touchdown threshold, so single-input footstep control cannot reach the target energetically. The remaining \texttt{fixed\_apex} cases converge to equilibria on an offset energy surface and retain a height offset ($0.2191\,\mathrm{m}$ for $\delta v_0 = +0.8$). Both phenomena are direct corollaries of Proposition~\ref{prop:energy} and motivate the work-producing input of Section~\ref{sec:terrain}. Moreover, the true energy under the first-order iso-energy correction is $E^{*} + \tfrac12 m\delta v_0^2$, identical for $\pm\delta v_0$; hence the pairs $\pm0.3$ and $\pm0.5$ converge to the same equilibria and their $\delta v_{\mathrm{final}}$ agree digit for digit.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.96\textwidth]{fig06_nonlinear_slip_closed_loop_and_L2a.png}
+\caption{Nonlinear SLIP closed-loop robustness, iso-energy manifold evolution, and deployment of the analytical footstep laws ($1\times3$ panels). (a) Step-to-step convergence of closed-loop $v_{x,k}$ (1--2 steps) under several initial-velocity perturbations versus open-loop falls with fixed $\alpha^{*}$; the $\delta v_0 = +0.8\,\mathrm{m/s}$ iso-energy initial state has no flight phase because $y_{a,0} = 0.4169\,\mathrm{m} < l_0\cos\alpha^{*}$. (b) Phase-space trajectories $(y_{a,k},v_{x,k})$ converging along iso-energy parabolas to the nominal fixed point $(0.58,\,2.0)$. (c) Deployment comparison: exact reduced-SLIP analytical law (solid, converges within 2 steps) versus simplified LIP analytical law (dashed; input gain underestimated by a factor of $2.92$, equivalent gain mismatch $115.6\%$, 4/4 cases saturate and fall).}
+\label{fig:f06}
+\end{figure}
+
+Figures~\ref{fig:f06}(a) and~(b) reproduce Table~\ref{tab:nlclosed} from the time-domain and phase-space viewpoints. In panel~(a) the closed-loop trajectories settle near $2.0\,\mathrm{m/s}$ within 1--2 steps, consistent with the single-step removal of $99.5\%$ of the linear error predicted by $\lambda_{\mathrm{cl}} = 0.004907$, which attests to the fidelity of the $(a_P,b_P)$ linearization. Panel~(b) reveals the geometric essence of the conservative SLIP: every feasible trajectory slides on its own iso-energy parabola $gy_a + \tfrac12v_x^2 = E_0/m$ and cannot cross energy levels. Panel~(c) is discussed in Section~\ref{sec:analytic}.
+
+% ======================================================================
+\section{Structural Verification and Sampling-Time Controllability}
+\label{sec:verify}
+% ======================================================================
+
+This section subjects the design chain to five structural verification analyses, namely dimensional consistency, mechanical-energy conservation, extreme-parameter degeneration, terminal and transversality conditions, and necessary versus sufficient optimality conditions. It then analyzes how the sampling time affects controllability, gain and physical realizability. For each analysis we state the theoretical criterion, the implementation and the measured evidence.
+
+\subsection{Dimensional Consistency}
+\label{sec:dimension}
+
+The quantities of a discrete LQR must form a closed dimensional chain. Table~\ref{tab:dim} checks each quantity for the one-dimensional reduced SLIP (state $\delta v_x$, input $\delta\alpha$). The weight ratio $r/q = 0.1$ therefore has a definite physical conversion meaning, and the gain $K = -0.3054\,\mathrm{rad/(m/s)} = -17.50^\circ/(\mathrm{m/s})$ is the touchdown-angle adjustment required per $1\,\mathrm{m/s}$ of velocity error. For the two-dimensional SLIP-LIP, whose state components have different units ($\mathrm{m}$ and $\mathrm{m/s}$), we use $Q = \diag(10\,\mathrm{m^{-2}},\ 2\,(\mathrm{m/s})^{-2})$ and $R = 1\,\mathrm{m^{-2}}$, which make the cost dimensionless and likewise close the chain.
+
+\begin{table}[!htbp]
+\centering
+\caption{Dimensional closure of the discrete LQR for the one-dimensional reduced SLIP.}
+\label{tab:dim}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llll@{}}
+\toprule
+\textbf{Quantity} & \textbf{Meaning} & \textbf{Dimension} & \textbf{Closure relation}\\
+\midrule
+$x = \delta v_x$, $u = \delta\alpha$ & state and input & $\mathrm{m/s}$, $\mathrm{rad}$ & base quantities\\
+$a_P$, $b_P$ & state and input coefficients & $1$, $\mathrm{(m/s)/rad}$ & $a_Px$, $b_Pu$ have the dimension of $x$\\
+$q$, $r$ & cost weights & $\mathrm{J/(m/s)^2} = \mathrm{kg}$, $\mathrm{J/rad^2}$ & $qx^2$, $ru^2$ are both in $\mathrm{J}$\\
+$p^{*}$ & value-function coefficient & $\mathrm{kg}$ & $V = \tfrac12p^{*}x^2$ is in $\mathrm{J}$\\
+$K^{*}$, $\lambda_{\mathrm{cl}}$ & gain and closed-loop pole & $\mathrm{rad/(m/s)}$, $1$ & $Kx$ is in $\mathrm{rad}$\\
+$W_c(N)$ & controllability Gramian & $\mathrm{(m/s)^2/rad^2}$ & well-defined quadratic form\\
+$\lambda_k = \partial J/\partial x_k$, $H_k$ & costate and Hamiltonian & $\mathrm{kg\cdot m/s}$, $\mathrm{J}$ & costate has the dimension of momentum\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsection{Mechanical-Energy Conservation}
+
+The mechanical energy of the lossless SLIP, $E = mgy + \tfrac12m(v_x^2+v_y^2) + \tfrac12k(l_0-l)^2\mathbf{1}[l<l_0]$, is verified at four levels. Single-step endpoints: the relative errors of the custom RK4 and of DOP853 are $-1.33\times10^{-14}$ and $-1.29\times10^{-12}$. Pointwise over the whole step: the residual bounds over 300 resampled points are $2.10\times10^{-13}$ and $7.84\times10^{-12}$, ruling out coincidental conservation at the endpoints only. Multi-step closed loop: the per-step error over a 15-step closed-loop simulation is bounded by $3.28\times10^{-14}$, showing that repeated crossings of the switching surfaces introduce no spurious dissipation. Linearization level: $\|w_E^{\T}A_P - w_E^{\T}\| = 7.54\times10^{-12}$ and $\det\Phi - 1 = -4.84\times10^{-14}$ confirm conservation independently from the variational side. The step-down experiment of Section~\ref{sec:terrain} provides even more direct evidence: after the ground drops by $0.05\,\mathrm{m}$, the energy offset of the passive closed loop equals $mg|\Delta y_g| = 4.905\,\mathrm{J}$ at every subsequent step, to within $5\times10^{-12}\,\mathrm{J}$.
+
+\subsection{Extreme-Parameter Degeneration}
+
+Weight limits are examined in Section~\ref{sec:degen}: $r/q$ spans 12 decades, both limits agree with Proposition~\ref{prop:dare}, and the unstable and stable branches are correctly distinguished. Sampling-time limits are examined in Section~\ref{sec:ts}: as $T_s\to0^{+}$, $A_d\to I$ and $B_d\to0$, and the Gramian determinant collapses as $O(T_s^{6})$ according to \eqref{eq:detW}. Horizon-length limits are examined in Section~\ref{sec:dual}: as $N\to\infty$, the finite-horizon Riccati recursion converges to the DARE solution at the rate $\rho(A_{\mathrm{cl}})^{2N}$.
+
+\subsection{Terminal and Transversality Conditions}
+
+Our finite-horizon problem has fixed terminal time and free terminal state, so the applicable transversality condition is \eqref{eq:pmp4}. The dynamic-programming track starts its recursion from $P_N$, so its transversality residual is structurally zero; multiple shooting and QP-KKT give $3.47\times10^{-18}$; single shooting gives $1.12\times10^{9}$ (relative $0.9662$), showing that the transversality condition is a sensitive diagnostic for shooting failure. The influence of the terminal weight is also verified: with $P_N = P_{\mathrm{DARE}}$, $\|P_0 - P_{\mathrm{DARE}}\|\le8.58\times10^{-14}$ and $\|K_0 - K_{\mathrm{DARE}}\|\le6.68\times10^{-16}$ for all $N\in\{1,2,3,5,8,12,20,35\}$; with $P_N = Q$, the deviation decays from $20.58$ at $N = 1$ to $1.01\times10^{-2}$ at $N = 12$ and $5.27\times10^{-10}$ at $N = 35$.
+
+\subsection{Necessary and Sufficient Conditions}
+
+For our unconstrained convex quadratic problem, $\partial^2H_k/\partial u_k^2 = R\succ0$ makes the necessary conditions of the minimum principle also sufficient, and solving the necessary conditions or the discrete HJB equation yields the same answer; this is the theoretical basis of the three-way coincidence in Table~\ref{tab:dualtrack}. Table~\ref{tab:necsuf} reports the measured evidence for each class of condition. The Bellman equation $V_k(x) = \min_u\{\tfrac12(x^{\T}Qx + u^{\T}Ru) + V_{k+1}(Ax+Bu)\}$ is verified with the quadratic value function as certificate on 300 random states sampled at physical scale, 3 random seeds and 3 independently computed $P$ matrices; over all 2700 evaluations the residual does not exceed $2.00\times10^{-15}$. Once the friction-cone constraints of Section~\ref{sec:adfc} are introduced, the optimum may lie on the constraint boundary and the stationarity condition \eqref{eq:pmp3} is replaced by the KKT complementary-slackness conditions; the KKT residual and the constraint violation then serve as optimality evidence (Section~\ref{sec:boxqp}).
+
+\begin{table}[!htbp]
+\centering
+\caption{Separate verification of the necessary and sufficient conditions.}
+\label{tab:necsuf}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lll@{}}
+\toprule
+\textbf{Class} & \textbf{Condition} & \textbf{Measured evidence}\\
+\midrule
+\multirow{4}{*}{Necessary (discrete PMP)} & state equation \eqref{eq:pmp1} & residual $\le8.88\times10^{-16}$\\
+ & costate equation \eqref{eq:pmp2} & residual $\le1.78\times10^{-15}$\\
+ & stationarity \eqref{eq:pmp3} & residual $\le1.17\times10^{-15}$\\
+ & transversality \eqref{eq:pmp4} & residual $\le3.47\times10^{-18}$\\
+\midrule
+\multirow{3}{*}{Sufficient (discrete HJB)} & Bellman equation & 2700 evaluations, residual $\le2.00\times10^{-15}$\\
+ & second-order condition $\partial^2H_k/\partial u_k^2 = R\succ0$ & strictly convex (symbolically certified)\\
+ & stabilizability and detectability & $\det[B_d,\,A_dB_d] = -4\omega\sinh^2(\tfrac{\omega T_s}{2})\sinh(\omega T_s)\neq0$; $Q\succ0$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsection{Three Time Scales}
+\label{sec:timescales}
+
+Footstep planning involves three easily confused time quantities, which we distinguish explicitly (Table~\ref{tab:timescale}). The integration step $\Delta t$ affects only simulation accuracy and is unrelated to control design. The control update period $T_s$ is the sampling period of the discrete LQR and determines $(A_d,B_d)$ and the Gramian. The gait period $T_{\mathrm{step}}$ is one tick of the Poincar\'e map, at which a single touchdown-angle command is issued. For the one-dimensional reduced SLIP the control update period is set by the physical gait, i.e., $T_s = T_{\mathrm{step}}$. For the two-dimensional SLIP-LIP the inverted-pendulum dynamics act during stance, so the nominal design uses $T_s = T_{\mathrm{st}}$, and $T_s$ is swept over a wider interval for the sampling-time analysis below.
+
+\begin{table}[!htbp]
+\centering
+\caption{Distinction among integration step, control update period and gait period.}
+\label{tab:timescale}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}lYYY@{}}
+\toprule
+\textbf{Symbol} & \textbf{Meaning} & \textbf{Value} & \textbf{Role}\\
+\midrule
+$\Delta t$ & numerical integration step & $2\times10^{-4}\,\mathrm{s}$ ($4\times10^{-4}\,\mathrm{s}$ in sweeps) & simulation accuracy, with bisection event location\\
+$T_s$ & control update (ZOH sampling) period & nominal $T_{\mathrm{st}} = 0.1647\,\mathrm{s}$; swept $0.001$--$0.45\,\mathrm{s}$ & determines $(A_d,B_d)$, Gramian and gain\\
+$T_{\mathrm{step}}$ & gait period (one Poincar\'e tick) & $0.4559\,\mathrm{s}$ (duty factor $0.3612$) & true decision period of the 1-D SLIP\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+To make results comparable across $T_s$, physical time and the cost definition are held fixed: the weights are scaled by the continuous-equivalence rule $Q_d = Q_cT_s$, $R_d = R_cT_s$ ($Q_c = \diag(10,2)$, $R_c = 1$), and the cost is evaluated over a fixed physical duration $T_{\mathrm{sim}} = 2.0\,\mathrm{s}$. The Gramian is computed under two separate conventions, a fixed number of steps $N = 6$ and a fixed physical horizon $T_{\mathrm{hor}} = 1.2\,\mathrm{s}$, which are never mixed. The scaling rule is validated: at $T_s = 0.02\,\mathrm{s}$, both weighting conventions yield the gain $[-3.334,\ -1.121]$, with a deviation of only $2.0\times10^{-14}$.
+
+\subsection{U-Shaped Gramian Condition Number}
+\label{sec:ts}
+
+Table~\ref{tab:ts} reports the six-step Gramian $W_6 = \sum_{j=0}^{5}A_d^jB_dB_d^{\T}(A_d^{\T})^j$ and closed-loop indicators as functions of $T_s$. $\cond(W_6)$ attains its minimum $472.8$ at $T_s = 0.03792\,\mathrm{s}$ and deteriorates markedly on both sides, but the two branches are driven by entirely different mechanisms.
+
+\begin{table}[!htbp]
+\centering
+\caption{Sampling-time sweep: Gramian, closed-loop spectral radius, gain, continuous-equivalent cost and first control move ($x_0 = [0,\ 0.5]^{\T}$).}
+\label{tab:ts}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}cccccccc@{}}
+\toprule
+$T_s/\mathrm{s}$ & $\omega T_s$ & $\lambda_{\min}(W_6)$ & $\cond(W_6)$ & $\rho(A_{\mathrm{cl}})$ & $\|K\|$ & $J_{\mathrm{cont}}$ & $|u_0|/\mathrm{m}$\\
+\midrule
+$0.001$ & $0.004815$ & $9.404\times10^{-9}$ & $3.430\times10^{5}$ & -- & -- & -- & --\\
+$0.01$ & $0.04815$ & $9.240\times10^{-5}$ & $3.592\times10^{3}$ & -- & -- & -- & --\\
+$0.02$ & $0.09630$ & $1.401\times10^{-3}$ & $1034$ & $0.9550$ & $3.517$ & $0.02255$ & $0.5603$ (exceeds leg length)\\
+$0.03792$ & $0.1826$ & $1.495\times10^{-2}$ & $472.8$ & $0.9166$ & $2.878$ & $0.02930$ & $0.4353$\\
+$0.05583$ & $0.2688$ & $5.178\times10^{-2}$ & $484.6$ & $0.8799$ & $2.447$ & $0.03706$ & $0.3516$\\
+$0.09167$ & $0.4414$ & $0.1666$ & $1651$ & $0.8119$ & $1.938$ & $0.05456$ & $0.2543$\\
+$0.1633$ & $0.7864$ & $0.3549$ & $8.007\times10^{4}$ & $0.6963$ & $1.495$ & $0.09392$ & $0.1736$\\
+$0.2350$ & $1.131$ & $0.4909$ & $4.975\times10^{6}$ & $0.6061$ & $1.305$ & $0.1365$ & $0.1420$\\
+$0.3067$ & $1.477$ & $0.6021$ & $3.125\times10^{8}$ & $0.5372$ & $1.204$ & $0.1810$ & $0.1267$\\
+$0.3783$ & $1.822$ & $0.6917$ & $1.964\times10^{10}$ & $0.4857$ & $1.143$ & $0.2266$ & $0.1182$\\
+$0.45$ & $2.167$ & $0.7616$ & $1.235\times10^{12}$ & $0.4477$ & $1.104$ & $0.2729$ & $0.1132$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+The left branch stems from degeneration of the input channel. As $T_s\to0^{+}$, $A_d\to I$ and $B_d\to0$, so the successive columns $A_d^jB_d$ become nearly parallel. The symbolic derivation (Table~\ref{tab:symcheck}, module~6) gives the exact leading orders
+\begin{equation}
+\det[B_d,\ A_dB_d] = -\omega^4T_s^3 - \tfrac14\omega^6T_s^5 + O(T_s^{7}),\qquad
+\det W_c(2) = \omega^8T_s^6 + \tfrac12\omega^{10}T_s^8 + O(T_s^{10}),
+\label{eq:detW}
+\end{equation}
+that is, the Gramian collapses as $O(T_s^{6})$; extending the sweep down to $T_s = 0.001\,\mathrm{s}$ amplifies the condition number by about 726 relative to the minimum. The right branch stems from exponential amplification of the unstable mode: the growth of $\cosh(\omega T_s)$ severely unbalances the two directions, and from the minimum to $T_s = 0.45\,\mathrm{s}$ the condition number grows by a factor of $2.61\times10^{9}$. Notably, $\lambda_{\min}(W_6)$ increases monotonically over the entire interval; judging controllability by the smallest eigenvalue alone would lead to the false conclusion that a larger $T_s$ is always better. Numerical controllability is characterized by the condition number. Under the fixed-physical-horizon convention, the minimum moves to $T_s = 0.3604\,\mathrm{s}$ ($\cond = 2.119\times10^{5}$); the U shape persists but with a different location and depth, which is why the convention must always be stated.
+
+\subsection{Optimality versus Realizability}
+
+Three monotone trends in Table~\ref{tab:ts} intersect to define a feasible engineering window. First, $\|K\|$ and the per-step spectral radius decrease with $T_s$, but once converted to the same physical time the per-second contraction factors at $T_s = 0.02\,\mathrm{s}$ and $0.45\,\mathrm{s}$ are $0.1002$ and $0.1676$, which are comparable. Second, the continuous-equivalent cost $J_{\mathrm{cont}}$ increases monotonically with $T_s$; at $T_s = 0.45\,\mathrm{s}$ it is $12.10$ times its value at $0.02\,\mathrm{s}$. This is the intrinsic price of losing state information between ZOH samples, and it favors small $T_s$. Third, the first footstep offset $|u_0|$ grows as $T_s$ decreases; at $T_s = 0.02\,\mathrm{s}$, $|u_0|/l_0 = 1.121 > 1$, so the footstep lies beyond the reachable leg length and is physically unrealizable, whereas every $T_s\ge0.03792\,\mathrm{s}$ is feasible.
+
+Combining the three indicators, the lower bound of the feasible window is about $0.038\,\mathrm{s}$ (set jointly by realizability and the Gramian minimum), and the upper bound should not greatly exceed the stance duration (set by cost growth and right-branch ill-conditioning). The nominal design point $T_s = T_{\mathrm{st}} = 0.1647\,\mathrm{s}$ lies inside this window ($\cond(W_6) = 8.007\times10^{4}$, $|u_0| = 0.3472\,l_0$, $\rho = 0.6963$) and matches the execution rhythm of issuing one footstep command per stance phase.
+
+\subsection{Stiffness--Gait-Period Validation on the Nonlinear SLIP}
+
+In SLIP-LIP, $T_s$ is an artificially chosen parameter. To test the above conclusions on the true system, we vary the leg stiffness $k$ to change the gait period physically, re-solving the periodic orbit and its exact linearization for each $k$ (Table~\ref{tab:gait}).
+
+\begin{table}[!htbp]
+\centering
+\caption{Stiffness--gait-period sweep on the true nonlinear SLIP.}
+\label{tab:gait}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}ccccccccc@{}}
+\toprule
+$k/(\mathrm{N/m})$ & $\alpha^{*}/{}^\circ$ & $T_{\mathrm{st}}/\mathrm{s}$ & $T_{\mathrm{step}}/\mathrm{s}$ & $a_P$ & $b_P$ & $W_c(5)$ & $K_{\mathrm{SLIP}}$ & $\bar\mu_{\mathrm{req}}$\\
+\midrule
+$2000$  & $24.67$ & $0.2392$ & $0.5593$ & $3.107$ & $-10.24$ & $1.015\times10^{6}$ & $-0.3032$ & $0.4594$\\
+$3000$  & $20.45$ & $0.1919$ & $0.4934$ & $2.220$ & $-7.323$ & $3.972\times10^{4}$ & $-0.3026$ & $0.3728$\\
+$4000$  & $17.82$ & $0.1647$ & $0.4559$ & $1.888$ & $-6.167$ & $8.529\times10^{3}$ & $-0.3054$ & $0.3214$\\
+$6000$  & $14.63$ & $0.1332$ & $0.4133$ & $1.603$ & $-5.118$ & $1856$ & $-0.3121$ & $0.2610$\\
+$8000$  & $12.70$ & $0.1147$ & $0.3889$ & $1.473$ & $-4.610$ & $854.0$ & $-0.3180$ & $0.2253$\\
+$12000$ & $10.39$ & $0.09308$ & $0.3613$ & $1.345$ & $-4.092$ & $380.5$ & $-0.3268$ & $0.1833$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+The trends of the true system agree qualitatively with the LIP analysis. As the stiffness increases from $2000$ to $12000\,\mathrm{N/m}$, the stance duration shortens by $61\%$, $a_P$ decreases from $3.107$ to $1.345$ and $|b_P|$ from $10.24$ to $4.092$, consistent with ``smaller $T_s$ implies $A_d\to I$, $B_d\to0$''; the one-dimensional Gramian accordingly collapses by three orders of magnitude, a direct confirmation of the left-branch mechanism on the true SLIP. Meanwhile, $|K_{\mathrm{SLIP}}|$ rises slightly from $0.3032$ to $0.3268$ to compensate for the reduced per-step control authority, and $\bar\mu_{\mathrm{req}}$ decreases from $0.4594$ to $0.1833$, while the peak ground reaction force rises from $3.82$ to $6.14$ body weights, a further trade-off dimension for hardware design.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.96\textwidth]{fig05_sampling_time_gramian_L3_1.png}
+\caption{Effect of the sampling period $T_s$ on the controllability Gramian, optimal gain and physical realizability ($2\times2$ panels). (a) U-shaped curve of $\kappa(W_6(T_s))$ on log--log axes (including the supplementary sweep down to $T_s = 0.001\,\mathrm{s}$; minimum at $T_s = 0.03792\,\mathrm{s}$ with $\kappa_{\min} = 472.8$, amplification $726$ on the left and $2.61\times10^{9}$ on the right), together with the monotonically increasing $\lambda_{\min}(W_6)$ (right axis). (b) Optimal gain $\|K(T_s)\|$ under fixed and continuous-equivalent weights (nearly coincident) and closed-loop spectral radius $\rho(A_d - B_dK)$ (right axis). (c) Continuous-equivalent cost $J^{*}_{\mathrm{cont}}(T_s)$ (left axis) and first footstep offset $|u_0(T_s)|$ (right axis), marking the leg-length limit $l_0 = 0.50\,\mathrm{m}$ and the unrealizable region above it. (d) Co-variation of $a_P$, the one-dimensional Gramian $W_c(5)$ and $|K_{\mathrm{SLIP}}|$ (right axis) under the stiffness sweep of the true SLIP.}
+\label{fig:f05}
+\end{figure}
+
+Figure~\ref{fig:f05} summarizes the quantitative conclusions of this section. In panel~(a) the two branches follow a power law and an exponential law, respectively, and the monotone rise of $\lambda_{\min}$ on the right axis visibly refutes judging controllability by the smallest eigenvalue alone. Panel~(b) shows the gain and per-step spectral radius decreasing together with $T_s$, with $\rho\to1$ as $T_s\to0$. Reading panel~(c) alongside panel~(a) yields a selection rule: an overly large $T_s$ multiplies the cost by $12.10$, whereas an overly small $T_s$ pushes the first footstep beyond the leg-length limit, and the Gramian minimum and the realizability boundary lie at the same order of magnitude, both originating from the scaling $B_d\sim O(T_s)$. Panel~(d) anchors the analysis to the true SLIP parameters: the exact DLQR gain stays within the narrow band $0.30$--$0.33\,\mathrm{rad/(m/s)}$.
+
+% ======================================================================
+\section{Analytical Footstep LQR and Asymmetric Dynamic Friction-Cone MPC}
+\label{sec:footstep}
+% ======================================================================
+
+\subsection{Analytical LQR for a Given Step Time}
+\label{sec:analytic}
+
+By \eqref{eq:vdecouple}, once the step time $T_s$ is given, the velocity model is $v_{k+1} = a_{\mathrm{lip}}v_k + b_{\mathrm{lip}}u_k$ with $a_{\mathrm{lip}} = \cosh(\omega T_s)$ and $b_{\mathrm{lip}} = -\omega\sinh(\omega T_s)$, and the optimal solution minimizing $\tfrac12\sum(q\,\delta v_k^2 + r\,u_k^2)$ is given in closed form by Proposition~\ref{prop:dare}. For the 12 cases $T_s\in\{0.10,\ T_{\mathrm{st}},\ 0.25,\ 0.35\}\,\mathrm{s}$ and $r/q\in\{0.05,\,0.5,\,5\}$, we solve the problem along four routes: closed form, custom value iteration, custom Kleinman--Newton and toolbox (Table~\ref{tab:analytic}).
+
+\begin{table}[!htbp]
+\centering
+\caption{Four-route comparison of the analytical LQR for a given step time ($q = 1$, $\omega = 4.815\,\mathrm{rad/s}$).}
+\label{tab:analytic}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}ccccccccc@{}}
+\toprule
+$T_s/\mathrm{s}$ & $a_{\mathrm{lip}}$ & $b_{\mathrm{lip}}$ & $r/q$ & $p^{*}$ & $K^{*}$ & $\lambda_{\mathrm{cl}}$ & Iterations (VI / KN) & Max.\ DARE residual\\
+\midrule
+\multirow{3}{*}{$0.10$} & \multirow{3}{*}{$1.118$} & \multirow{3}{*}{$-2.409$} & $0.05$ & $1.011$ & $-0.4603$ & $0.009452$ & 4 / 2 & $2.22\times10^{-16}$\\
+ & & & $0.5$ & $1.100$ & $-0.4305$ & $0.08123$ & 7 / 3 & $4.44\times10^{-16}$\\
+ & & & $5$ & $1.717$ & $-0.3091$ & $0.3736$ & 18 / 4 & $6.66\times10^{-16}$\\
+\midrule
+\multirow{3}{*}{$0.1647$} & \multirow{3}{*}{$1.331$} & \multirow{3}{*}{$-4.230$} & $0.05$ & $1.005$ & $-0.3138$ & $0.003691$ & 4 / 2 & $2.22\times10^{-16}$\\
+ & & & $0.5$ & $1.048$ & $-0.3065$ & $0.03456$ & 6 / 2 & $8.88\times10^{-15}$\\
+ & & & $5$ & $1.413$ & $-0.2627$ & $0.2197$ & 12 / 4 & $2.22\times10^{-16}$\\
+\midrule
+\multirow{3}{*}{$0.25$} & \multirow{3}{*}{$1.816$} & \multirow{3}{*}{$-7.300$} & $0.05$ & $1.003$ & $-0.2486$ & $0.001697$ & 4 / 2 & $8.88\times10^{-16}$\\
+ & & & $0.5$ & $1.031$ & $-0.2466$ & $0.01638$ & 5 / 2 & $8.88\times10^{-16}$\\
+ & & & $5$ & $1.288$ & $-0.2319$ & $0.1233$ & 9 / 3 & $8.88\times10^{-16}$\\
+\midrule
+\multirow{3}{*}{$0.35$} & \multirow{3}{*}{$2.789$} & \multirow{3}{*}{$-12.54$} & $0.05$ & $1.002$ & $-0.2224$ & $0.0008847$ & 3 / 2 & $6.66\times10^{-16}$\\
+ & & & $0.5$ & $1.025$ & $-0.2218$ & $0.008632$ & 5 / 2 & $1.11\times10^{-15}$\\
+ & & & $5$ & $1.241$ & $-0.2169$ & $0.06969$ & 7 / 3 & $1.55\times10^{-15}$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Over the 12 cases and four routes, the maximum DARE residual is $8.88\times10^{-15}$, and the maximum inter-route deviations of $p^{*}$ and $K^{*}$ are $9.10\times10^{-15}$ and $1.67\times10^{-16}$. Kleinman--Newton converges reliably in 2--4 iterations, whereas value iteration needs 3--18 iterations, increasing with $r/q$, consistent with a larger closed-loop pole and slower contraction. As $r/q\to0$, $p^{*}$ tends to $q = 1$, confirming the deadbeat limit of Proposition~\ref{prop:dare}.
+
+An analytical law that is exact on a simplified model is not necessarily effective on the true system. We deploy the LIP analytical law directly on the true nonlinear SLIP and compare it with the SLIP analytical law obtained from the reduction of Proposition~\ref{prop:energy}. The two control laws are
+\begin{equation}
+\text{(LIP law)}\ \ \alpha_k = \arcsin\!\Big(\clip\big((l_0\sin\alpha^{*} - K_{\mathrm{lip}}\,\delta v_k)/l_0,\,-1,\,1\big)\Big),\qquad
+\text{(SLIP law)}\ \ \alpha_k = \alpha^{*} - K_{\mathrm{slip}}\,\delta v_k ,
+\label{eq:laws}
+\end{equation}
+where the touchdown angle of the LIP law is limited to $[0.02,\,1.40]\,\mathrm{rad}$. Their difference stems from model mismatch: SLIP-LIP approximates the stance leg by a constant-height inverted pendulum and discards spring compression, vertical motion and the flight phase. Specifically, $a_{\mathrm{lip}} = 1.331$ is $29.5\%$ lower than the true $a_P = 1.888$. More importantly, the input coefficient $b_{\mathrm{lip}}$ must be converted through $u = l_0\sin\alpha\approx l_0\alpha$ to $b_{\mathrm{lip}}l_0 = -2.115\,\mathrm{(m/s)/rad}$ before it shares units with $b_P = -6.167\,\mathrm{(m/s)/rad}$, and the two differ by a factor of $2.916$. Together these make the equivalent LIP gain about twice the optimal SLIP gain, with relative mismatches of $115.6\%$, $112.9\%$ and $96.8\%$ for $r/q = 0.05$, $0.5$ and $5$.
+
+\begin{table}[!htbp]
+\centering
+\caption{Deployment of the two analytical laws \eqref{eq:laws} on the true nonlinear SLIP (\texttt{iso\_energy}, 15 steps).}
+\label{tab:deploy}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}cccccccc@{}}
+\toprule
+\multirow{2}{*}{$r/q$} & \multirow{2}{*}{$\delta v_0$} & \multicolumn{4}{c}{\textbf{Simplified LIP analytical law}} & \multicolumn{2}{c}{\textbf{Exact SLIP analytical law}}\\
+\cmidrule(lr){3-6}\cmidrule(lr){7-8}
+ & & Fell & Steps completed & Saturated steps & $\mathrm{RMS}(\delta v)$ & Convergence step & $\mathrm{RMS}(\delta v)$\\
+\midrule
+\multirow{4}{*}{$0.05$} & $-0.5$ & yes & 2 & 2 & $2.544$ & 2 & $0.1275$\\
+ & $-0.3$ & yes & 4 & 3 & $2.513$ & 1 & $0.0755$\\
+ & $+0.3$ & yes & 12 & 5 & $1.474$ & 1 & $0.0756$\\
+ & $+0.5$ & yes & 4 & 4 & $2.804$ & 2 & $0.1283$\\
+\midrule
+\multirow{4}{*}{$0.5$} & $-0.5$ & yes & 2 & 2 & $2.383$ & 2 & $0.1270$\\
+ & $-0.3$ & yes & 5 & 4 & $2.176$ & 1 & $0.0754$\\
+ & $+0.3$ & yes & 7 & 4 & $1.943$ & 1 & $0.0758$\\
+ & $+0.5$ & yes & 7 & 7 & $2.656$ & 2 & $0.1289$\\
+\midrule
+\multirow{4}{*}{$5$} & $-0.5$ & no & 15 & 9 & $1.253$ & 1 & $0.1253$\\
+ & $-0.3$ & no & 15 & 8 & $0.7999$ & 1 & $0.0752$\\
+ & $+0.3$ & no & 15 & 7 & $0.9600$ & 2 & $0.0779$\\
+ & $+0.5$ & no & 15 & 7 & $1.110$ & 2 & $0.1336$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Table~\ref{tab:deploy} shows that the LIP law falls in 8 of 12 cases; in the remaining 4 it does not fall, but its touchdown angle saturates persistently and the velocity error never converges. The SLIP law converges within 1--2 steps in all 12 cases. Figure~\ref{fig:f06}(c) illustrates a typical run: for $r/q = 0.05$ and $\delta v_0 = -0.5$, the first touchdown angle of the LIP law is driven to its lower bound of $1.146^\circ$, $v_x$ overshoots to $2.754\,\mathrm{m/s}$ and then swings to $-2.312\,\mathrm{m/s}$, and the robot falls at step 2 with a friction ratio as high as $1.243$; the SLIP law produces the velocity sequence $1.5\to2.097\to1.991\to1.993\to1.992\,\mathrm{m/s}$, which then remains unchanged. The comparison shows that an optimal controller solved exactly on the wrong model may perform far worse than one designed on the right model. The route of exact linearization on the true nonlinear model followed by LQR design is therefore irreplaceable, and the unit-conversion step (Section~\ref{sec:dimension}) cannot be skipped.
+
+\subsection{Asymmetric Dynamic Friction-Cone MPC}
+\label{sec:adfc}
+
+\subsubsection{Two Distinct Slip Mechanisms}
+
+By \eqref{eq:friction}, the friction cone requires $|\tan\theta(t)|\le\mu$ throughout stance, not merely $\tan\alpha\le\mu$ at touchdown. With $\mu = 0.45$ ($\arctan\mu = 24.23^\circ$), we run probe simulations of the unconstrained DLQR for $\delta v_0\in\{\pm0.3,\pm0.5,\pm0.8\}$ under both initial-state constructions, letting the simulation alone decide where violations occur. Table~\ref{tab:slipmech} shows that the violations are strictly two-sided and asymmetric.
+
+\begin{table}[!htbp]
+\centering
+\caption{Probe measurements of the two distinct slip mechanisms (unconstrained DLQR, $\mu = 0.45$).}
+\label{tab:slipmech}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}ccccccc@{}}
+\toprule
+$\delta v_0$ & Initial state & $\alpha_{\mathrm{cmd}}/{}^\circ$ & $\theta_{\mathrm{lo}}/{}^\circ$ & $\mu_{\mathrm{td}} = \tan\alpha$ & $\mu_{\mathrm{lo}} = |\tan\theta_{\mathrm{lo}}|$ & $\max_t|F_x/F_z|$\\
+\midrule
+\multicolumn{7}{@{}l}{\itshape Hard-deceleration branch ($\delta v_0>0$): touchdown slip}\\
+$+0.8$ & \texttt{fixed\_apex} & $31.82$ & $-4.798$ & $0.6205$ & $0.08393$ & $0.6205$\\
+$+0.5$ & \texttt{iso\_energy} & $26.57$ & $-13.84$ & $0.5001$ & $0.2464$ & $0.5001$\\
+$+0.5$ & \texttt{fixed\_apex} & $26.57$ & $-10.55$ & $0.5001$ & $0.1863$ & $0.5001$\\
+$+0.3$ & \texttt{iso\_energy} & $23.07$ & $-15.29$ & $0.4259$ & $0.2733$ & $0.4259$\\
+\midrule
+\multicolumn{7}{@{}l}{\itshape Hard-acceleration branch ($\delta v_0<0$): lift-off push-off slip}\\
+$-0.3$ & \texttt{iso\_energy} & $12.57$ & $-20.84$ & $0.2230$ & $0.3807$ & $0.3807$\\
+$-0.5$ & \texttt{iso\_energy} & $9.069$ & $-23.19$ & $0.1596$ & $0.4284$ & $0.4284$\\
+$-0.5$ & \texttt{fixed\_apex} & $9.069$ & $-23.43$ & $0.1596$ & $0.4334$ & $0.4334$\\
+$-0.8$ & \texttt{fixed\_apex} & $3.819$ & $-26.27$ & $0.06675$ & $0.4937$ & $0.4937$\\
+$-0.8$ & \texttt{iso\_energy} & $3.819$ & $-27.32$ & $0.06675$ & $0.5166$ & $0.5166$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+The two kinds of violation are driven by different physical mechanisms. Under hard deceleration, the DLQR raises the touchdown angle to brake; for $\delta v_0 = +0.8$, $\tan\alpha = 0.6205 > \mu$, so the violation occurs at touchdown while lift-off is entirely safe ($0.08393$), and this branch can be intercepted by the static touchdown-angle bound $\alpha\le\arctan\mu$. Under hard acceleration, the DLQR lowers the touchdown angle; for $\delta v_0 = -0.8$ the touchdown friction demand is only $0.06675$, seemingly very safe, yet stance converts vertical kinetic energy into horizontal kinetic energy, the CoM is far ahead of the foot at lift-off, $|\theta_{\mathrm{lo}}|$ reaches $27.32^\circ$, and $\mu_{\mathrm{lo}} = 0.5166$ violates the cone. Because the touchdown angle is then well within its bound, a static constraint is completely ineffective on this branch. On both sides at $|\delta v_0| = 0.8$, the friction demand at the violating end is nearly 8 times that at the other end; safety constraints must therefore be imposed separately on the upper and lower sides of the touchdown angle, and at least one side must depend on the current state.
+
+\subsubsection{Construction of ADFC-MPC}
+
+By Proposition~\ref{prop:salt}, the sensitivity of the lift-off angle must be computed with the full $E_s$. We measure $\nabla_{\xi_{\mathrm{lo}}}\theta_{\mathrm{lo}} = [-1.904,\ 0.6120,\ 0,\ 0]^{\T}$ and $\theta^{*}_{\mathrm{lo}} = -0.3110\,\mathrm{rad}$; projecting along the iso-energy tangent ($\delta h = -(v_x^{*}/g)\delta v$) gives
+\begin{equation}
+\theta_{\mathrm{lo}}(k)\approx\theta^{*}_{\mathrm{lo}} + c_v\,\delta v_k + c_\alpha\,\delta\alpha_k,\qquad c_v = -0.4161,\quad c_\alpha = +1.8883,
+\label{eq:adfccoef}
+\end{equation}
+which agrees with central differences to $1.55\times10^{-9}$. Using instead the partial derivative at fixed apex height would give $c_v = -0.3577$; the difference stems from the coupling of height and velocity along the manifold. Since $\theta^{*}_{\mathrm{lo}}<0$ and $c_\alpha>0$, increasing the touchdown angle decreases $|\theta_{\mathrm{lo}}|$. Requiring both $|\theta_{\mathrm{lo}}|$ and $|\alpha_k|$ to stay below $\arctan\mu - \varepsilon_m$ (safety margin $\varepsilon_m = 0.02\,\mathrm{rad}$), \eqref{eq:adfccoef} yields the two-sided constraints
+\begin{align}
+\alpha_k &\ge \alpha_{\min}(v_k,\mu) = \alpha^{*} + \frac{-(\arctan\mu - \varepsilon_m) - \theta^{*}_{\mathrm{lo}} - c_v\,\delta v_k}{c_\alpha}, \label{eq:amin}\\
+\alpha_k &\le \alpha_{\max}(\mu) = \arctan\mu - \varepsilon_m . \label{eq:amax}
+\end{align}
+The lower bound varies with the current velocity while the upper bound is constant; this is the precise meaning of ``asymmetric'' and ``dynamic''. At each step, ADFC-MPC solves
+\begin{equation}
+\min_{\{\delta\alpha_j\}}\ \tfrac12\,p_{\mathrm{DARE}}\,\delta v_{N_p}^2 + \tfrac12\sum_{j=0}^{N_p-1}\left(q\,\delta v_j^2 + r\,\delta\alpha_j^2\right)
+\quad\text{s.t.}\quad \delta v_{j+1} = a_P\delta v_j + b_P\delta\alpha_j,\ \ \alpha_{\min}(v_j,\mu)\le\alpha^{*}+\delta\alpha_j\le\alpha_{\max}(\mu),
+\label{eq:adfcmpc}
+\end{equation}
+and applies only the first control move. The terminal cost $p_{\mathrm{DARE}} = 10.09$ makes MPC coincide exactly with infinite-horizon DLQR in the absence of active constraints (Proposition~\ref{prop:equiv}); the remaining parameters are $N_p = 10$, $q = 10$ and $r = 1$.
+
+\subsubsection{Five-Controller Comparison}
+
+ADFC-MPC \eqref{eq:adfcmpc} is compared against four baselines: (1) unconstrained DLQR; (2) statically saturated DLQR, clamping $\alpha_k$ to $[-\arctan\mu + \varepsilon_m,\ \arctan\mu - \varepsilon_m]$; (3) reweighted DLQR, with $R$ enlarged by a factor of 20 ($K = -0.2931$, $\rho_{\mathrm{cl}} = 0.08060$); and (4) static-cone MPC, imposing only the constant bounds above. Table~\ref{tab:five} reports two representative scenarios: hard acceleration (group A) and hard deceleration (group B).
+
+\begin{table}[!htbp]
+\centering
+\caption{Five-controller comparison across friction coefficients (12-step rollouts; group A: $\delta v_0 = -0.8$, \texttt{iso\_energy}; group B: $\delta v_0 = +0.8$, \texttt{fixed\_apex}).}
+\label{tab:five}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}clccc@{\qquad}cccc@{}}
+\toprule
+& & \multicolumn{3}{c}{\textbf{Group A: hard acceleration (lift-off slip)}} & \multicolumn{4}{c}{\textbf{Group B: hard deceleration (touchdown slip)}}\\
+\cmidrule(lr){3-5}\cmidrule(lr){6-9}
+$\mu$ & \textbf{Controller} & Viol.\ steps & $\max_t|F_x/F_z|$ & $J$ & Fell & Viol.\ steps & $\max_t|F_x/F_z|$ & $J$\\
+\midrule
+\multirow{5}{*}{$0.38$}
+ & (1) unconstrained DLQR & 2 & $0.5166$ & $7.137$ & no & 5 & $0.6205$ & $15.73$\\
+ & (2) saturated DLQR & 1 & $0.5166$ & $7.316$ & yes & 2 & $0.5221$ & $16.31$\\
+ & (3) reweighted DLQR & 2 & $0.4897$ & $6.831$ & no & 3 & $0.6069$ & $10.55$\\
+ & (4) static-cone MPC & 1 & $0.5166$ & $7.316$ & yes & 2 & $0.5221$ & $16.31$\\
+ & (5) ADFC-MPC & \textbf{0} & $\mathbf{0.3367}$ & $7.957$ & yes & 2 & $0.5311$ & $17.99$\\
+\midrule
+\multirow{5}{*}{$0.45$}
+ & (1) unconstrained DLQR & 1 & $0.5166$ & $7.137$ & no & 3 & $0.6205$ & $15.73$\\
+ & (2) saturated DLQR & 1 & $0.5166$ & $7.137$ & no & 0 & $0.4500$ & $14.51$\\
+ & (3) reweighted DLQR & 1 & $0.4897$ & $6.831$ & no & 1 & $0.6069$ & $10.55$\\
+ & (4) static-cone MPC & 1 & $0.5166$ & $7.137$ & no & 0 & $0.4500$ & $14.51$\\
+ & (5) ADFC-MPC & \textbf{0} & $\mathbf{0.3598}$ & $\mathbf{6.856}$ & no & 0 & $\mathbf{0.4262}$ & $46.23$\\
+\midrule
+\multirow{5}{*}{$0.60$}
+ & (1) unconstrained DLQR & 0 & $0.5166$ & $7.137$ & no & 1 & $0.6205$ & $15.73$\\
+ & (2) saturated DLQR & 0 & $0.5166$ & $7.137$ & no & 0 & $0.6000$ & $10.80$\\
+ & (3) reweighted DLQR & 0 & $0.4897$ & $6.831$ & no & 1 & $0.6069$ & $10.55$\\
+ & (4) static-cone MPC & 0 & $0.5166$ & $7.137$ & no & 0 & $0.6000$ & $10.80$\\
+ & (5) ADFC-MPC & 0 & $\mathbf{0.4642}$ & $\mathbf{6.623}$ & no & 0 & $\mathbf{0.5731}$ & $\mathbf{7.532}$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+On the lift-off-slip branch (group A), ADFC-MPC is the only controller that achieves zero violations. For $\mu = 0.38$ and $0.45$, the peak friction ratios of all four baselines remain within $0.4897$--$0.5166$; static saturation and static-cone MPC have almost no effect, because the violation occurs at the lift-off end, which they do not monitor. ADFC-MPC lowers the peak to $0.3367$ and $0.3598$, and at $\mu = 0.45$ its cost of $6.856$ is below the $7.137$ of the unconstrained DLQR, showing that slip avoidance and tracking performance do not conflict here. At $\mu = 0.60$ no controller violates the cone, and ADFC-MPC still attains the lowest cost and friction ratio.
+
+On the touchdown-slip branch (group B), static constraints already ensure feasibility; ADFC-MPC likewise achieves zero violations and the lowest peak friction ratio at $\mu = 0.45$ and $0.60$, and the lowest cost at $\mu = 0.60$ ($7.532$). At $\mu = 0.38$ all three constraint-based controllers fall at step 2 because the feasible set is empty: hard deceleration requires a touchdown angle above the neutral touchdown angle, whereas $\arctan\mu - \varepsilon_m = 19.66^\circ$ already lies below the neutral angle required in this scenario. The unconstrained DLQR does not fall, but it slips persistently in 5 of 12 steps, which on a real robot amounts to loss of control.
+
+The cost of the safety margin $\varepsilon_m$ depends on the scenario (Table~\ref{tab:margin}). Define the deceleration authority as $\alpha_{\max}(\mu) - \alpha_{\mathrm{neutral}}$, where $\alpha_{\mathrm{neutral}}$ is the neutral touchdown angle that yields $v_{k+1} = v_k$. In the hard-acceleration scenario the deceleration authority is $11.19^\circ$--$13.20^\circ$, and raising the margin from $0.005$ to $0.04\,\mathrm{rad}$ increases the cost by only $6.2\%$. In the hard-deceleration scenario ($v_{x,0} = 2.8\,\mathrm{m/s}$), the neutral touchdown angle $23.04^\circ$ is already close to $\arctan\mu = 24.23^\circ$, so the deceleration authority is below $1^\circ$; each $0.01\,\mathrm{rad}$ of additional margin consumes about $0.573^\circ$ of authority, and at a margin of $0.04\,\mathrm{rad}$ the authority becomes negative and the feasible set is empty. This is an intrinsic physical tightness of the friction cone in high-speed deceleration: no controller can decelerate strongly at $\mu = 0.45$ and $v_x = 2.8\,\mathrm{m/s}$ without slipping. We therefore adopt $\varepsilon_m = 0.02\,\mathrm{rad}$ as the default, which adds almost no cost on the acceleration branch and preserves feasibility on the deceleration branch.
+
+\begin{table}[!htbp]
+\centering
+\caption{Sensitivity of ADFC-MPC to the safety margin ($\mu = 0.45$).}
+\label{tab:margin}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}cccccccc@{}}
+\toprule
+$\delta v_0$ & $\varepsilon_m/\mathrm{rad}$ & $\alpha_{\max}/{}^\circ$ & $\alpha_{\mathrm{neutral}}/{}^\circ$ & Decel.\ authority$/{}^\circ$ & Viol.\ steps & $\max\mu$ & $J$\\
+\midrule
+\multirow{4}{*}{$-0.8$} & $0.005$ & $23.94$ & $10.74$ & $13.20$ & 0 & $0.3731$ & $6.707$\\
+ & $0.010$ & $23.65$ & $10.74$ & $12.91$ & 0 & $0.3687$ & $6.752$\\
+ & $0.020$ & $23.08$ & $10.74$ & $12.34$ & 0 & $0.3598$ & $6.856$\\
+ & $0.040$ & $21.94$ & $10.74$ & $11.19$ & 0 & $0.3663$ & $7.123$\\
+\midrule
+\multirow{4}{*}{$+0.8$} & $0.005$ & $23.94$ & $23.04$ & $0.9025$ & 0 & $0.4440$ & $15.54$\\
+ & $0.010$ & $23.65$ & $23.04$ & $0.6160$ & 0 & $0.4380$ & $18.72$\\
+ & $0.020$ & $23.08$ & $23.04$ & $0.04305$ & 0 & $0.4262$ & $46.23$\\
+ & $0.040$ & $21.94$ & $23.04$ & $-1.103$ & 4 & $0.4970$ & $38.37$ (fell)\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.96\textwidth]{fig07_friction_cone_adfc_mpc_L2b.png}
+\caption{Lift-off push-off slip mechanism under the friction cone and comparison with ADFC-MPC ($2\times2$ panels). (a) Continuous-time friction ratio $|F_x(t)/F_z(t)|$ within one stance phase for the five controllers under hard acceleration ($\delta v_0 = -0.8\,\mathrm{m/s}$, $\mu = 0.45$): the unconstrained, saturated and static-cone controllers start at only $0.06675$ at touchdown but cross $\mu = 0.45$ at lift-off, reaching $0.5166$, whereas ADFC-MPC stays below $0.3598$ throughout. (b) Horizontal-velocity trajectories of the five controllers on the nonlinear SLIP (ADFC-MPC achieves zero violations with a gentler two-step acceleration, at cost $6.856 < 7.137$). (c) Per-step peak friction ratio versus the friction limit $\mu = 0.45$. (d) Number of violating steps (left axis, bars) and cumulative cost (right axis, diamonds) for $\mu\in\{0.38,0.45,0.60\}$; ADFC-MPC has zero violations at every $\mu$ and, for $\mu\ge0.45$, a lower cost than the unconstrained baseline.}
+\label{fig:f07}
+\end{figure}
+
+Figure~\ref{fig:f07} provides continuous-time evidence for these conclusions. In panel~(a), the friction-ratio curves of the three baselines are far below the limit at touchdown yet cross it just before lift-off, directly confirming that a static touchdown-angle constraint cannot perceive lift-off slip; reweighting lowers the peak to $0.4897$ but still violates the limit; ADFC-MPC keeps the in-stance peak within $0.3598$ through the velocity-dependent lower bound $\alpha_{\min}(v_k,\mu)$. This lower bound acts counter-intuitively: under hard acceleration the touchdown angle must be increased, not decreased, which is precisely the reverse angle-shrinking logic refuted in Diagnosis~3 of Appendix~\ref{app:report}. Panels~(b) and~(c) show that ADFC-MPC avoids the first-step overshoot of the unconstrained baseline to $2.25\,\mathrm{m/s}$ with a gentler two-step acceleration. Panel~(d) summarizes the comparison across friction coefficients: on slippery ground with $\mu = 0.38$, only slightly above the nominal demand $0.3214$, zero violations are bought at the physical price of a cost increase from $7.137$ to $7.957$; on ordinary ground with $\mu\ge0.45$, ADFC-MPC achieves zero violations and lower cost simultaneously.
+
+% ======================================================================
+\section{Finite-Horizon MPC Equivalence and Active Stiffness Modulation on Rough Terrain}
+\label{sec:mpc}
+% ======================================================================
+
+\subsection{Relation between Constrained LQR and MPC}
+\label{sec:equiv}
+
+\begin{proposition}[MPC--LQR equivalence under a DARE terminal cost]
+\label{prop:equiv}
+If the MPC terminal weight is chosen as $P_f = P_{\mathrm{DARE}}$, then for every prediction horizon $N_p\ge1$ the first-move control law of unconstrained MPC is identical to that of infinite-horizon DLQR~\cite{rawlings2017}.
+\end{proposition}
+
+\begin{proof}
+By Proposition~\ref{prop:pmp}, the finite-horizon optimum is given by the backward Riccati recursion \eqref{eq:riccati} initialized at $P_{N_p} = P_f$. Since $P_f = P_{\mathrm{DARE}}$ is a fixed point of \eqref{eq:riccati}, $P_k\equiv P_{\mathrm{DARE}}$ and the first-move gain is $K_0 = K_{\mathrm{DARE}}$.
+\end{proof}
+
+Table~\ref{tab:equiv} confirms Proposition~\ref{prop:equiv} for $N_p\in\{1,2,3,5,10,15,20\}$. With $P_f = P_{\mathrm{DARE}}$, the deviations of the first control move, the first-move gain and $P_0$ from DLQR are exactly zero. With $P_f = Q$, the truncation error decays as $\rho_{\mathrm{cl}}^{2N_p}$; since $\rho_{\mathrm{cl}} = 0.004907$ is very small, the deviation is already $2.14\times10^{-15}$ at $N_p = 3$ and exactly zero for $N_p\ge5$. The engineering implication is that unconstrained MPC merely recomputes LQR, so its entire value lies in constraint handling; moreover, choosing $P_f = P_{\mathrm{DARE}}$ attains infinite-horizon performance with the shortest prediction horizon and thereby reduces online computation.
+
+\begin{table}[!htbp]
+\centering
+\caption{Deviation of the unconstrained-MPC first move from DLQR ($\delta v_0 = -0.5\,\mathrm{m/s}$, $u_0^{\mathrm{DLQR}} = 0.1527$).}
+\label{tab:equiv}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lccccccc@{}}
+\toprule
+$N_p$ & 1 & 2 & 3 & 5 & 10 & 15 & 20\\
+\midrule
+$|u_0 - u_0^{\mathrm{DLQR}}|$, $P_f = P_{\mathrm{DARE}}$ & 0 & 0 & 0 & 0 & 0 & 0 & 0\\
+$|u_0 - u_0^{\mathrm{DLQR}}|$, $P_f = Q$ & $3.71\times10^{-6}$ & $8.94\times10^{-11}$ & $2.14\times10^{-15}$ & 0 & 0 & 0 & 0\\
+$|J - J_{\mathrm{DLQR}}|$, $P_f = Q$ & $2.84\times10^{-7}$ & $6.84\times10^{-12}$ & 0 & 0 & 0 & 0 & 0\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+In the constrained case, we measure the region of attraction along the $\delta v_0$ axis in the \texttt{iso\_energy} scenario: a 13-point coarse sweep of $\delta v_0\in[-1.2,\,+0.6]$, followed by 6 bisection refinements on each side. The criterion is no fall within 10 steps and $\max_t|F_x/F_z|\le\mu$ throughout; a stricter convergence criterion (final $|\delta v|\le0.15\,\mathrm{m/s}$) is applied as a cross-check, and both criteria yield identical boundaries for every $N_p$ (Table~\ref{tab:roa}).
+
+\begin{table}[!htbp]
+\centering
+\caption{Constrained region of attraction and real-time cost ($\mu = 0.45$, $\varepsilon_m = 0.02\,\mathrm{rad}$).}
+\label{tab:roa}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}cccccc@{}}
+\toprule
+$N_p$ & \textbf{Baseline region}$^{\dagger}$ & \textbf{ADFC-MPC region} & \textbf{Width (baseline $\to$ ADFC)} & \textbf{Width gain} & \textbf{Time per step / ms}$^{\ddagger}$\\
+\midrule
+1  & $[-0.5789,\ +0.6000]$ & $[-1.200,\ +0.5883]$ & $1.179\to1.788$ & $+51.7\%$ & $4.903$ / $5.087$ / $16.46$\\
+5  & $[-0.5789,\ +0.6000]$ & $[-1.200,\ +0.5883]$ & $1.179\to1.788$ & $+51.7\%$ & $4.956$ / $5.129$ / $16.44$\\
+10 & $[-0.5789,\ +0.6000]$ & $[-0.9539,\ +0.5883]$ & $1.179\to1.542$ & $+30.8\%$ & $4.948$ / $5.123$ / $16.92$\\
+20 & $[-0.5789,\ +0.6000]$ & $[-0.9516,\ +0.5883]$ & $1.179\to1.540$ & $+30.6\%$ & $5.022$ / $6.278$ / $17.89$\\
+\midrule
+\multicolumn{6}{@{}p{0.97\textwidth}@{}}{$^{\dagger}$ Saturated DLQR and static-cone MPC ($P_f = Q$) have identical regions; at $\delta v_0 = -0.8$ both violate in 1 step with $\max\mu = 0.5166$ and $J = 7.130$, versus 0 steps, $0.3598$ and $6.850$ for ADFC-MPC. The baseline upper bound is limited by the right end of the sweep interval: for $\delta v_0>0.6$ the iso-energy initial state has no flight phase. $^{\ddagger}$ Saturated DLQR / static-cone MPC / ADFC-MPC.}\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Table~\ref{tab:roa} supports three conclusions. First, for $N_p\le5$ ADFC-MPC widens the violation-free region of attraction from $1.179\,\mathrm{m/s}$ to $1.788\,\mathrm{m/s}$ ($+51.7\%$); its lower bound on the acceleration side reaches the sweep endpoint $-1.200\,\mathrm{m/s}$, so this figure is conservative. For $N_p = 10$ and $20$ the gains are $+30.8\%$ and $+30.6\%$, because conservative predictions of distant states slightly tighten the lower bound over long horizons; combined with Proposition~\ref{prop:equiv}, a short prediction horizon suffices. Second, zero violations are not bought with performance: the closed-loop cost of ADFC-MPC, $6.850$, is below the baseline's $7.130$. Third, ADFC-MPC takes $16.44$--$17.89\,\mathrm{ms}$ per step (unoptimized Python), only $3.6\%$--$3.9\%$ of the $455.9\,\mathrm{ms}$ gait period, a real-time margin of about 25 times.
+
+\subsubsection{Solver Cross-Validation of the Constrained QP Subproblem}
+\label{sec:boxqp}
+
+After condensing, the box-constrained MPC subproblem becomes $\min_U\tfrac12U^{\T}HU + f^{\T}U$. We solve it with two different algorithm families---SciPy's SLSQP (active-set type) and a custom FISTA~\cite{beck2009} with active-set Newton polish (accelerated first-order type)---and use the KKT residual as optimality evidence~\cite{boyd2004} (Table~\ref{tab:boxqp}).
+
+\begin{table}[!htbp]
+\centering
+\caption{Solver cross-validation of the box-constrained QP subproblem ($\mu = 0.45$, $u\in[-0.2910,\ 0.1119]$).}
+\label{tab:boxqp}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}cccccccc@{}}
+\toprule
+$N_p$ & $\delta v_0$ & $\cond(H)$ & $|\Delta u_0|$ & $J_{\mathrm{SLSQP}}$ & $J_{\mathrm{FISTA}}$ & FISTA KKT residual & Active constraints (SLSQP / FISTA)\\
+\midrule
+5  & $-0.8$ & $2.347\times10^{3}$ & $6.86\times10^{-15}$ & $3.230$ & $3.230$ & $9.09\times10^{-13}$ & 0 / 0\\
+5  & $+0.8$ & $2.347\times10^{3}$ & $0$ & $29.51$ & $29.51$ & $0$ & 5 / 5\\
+10 & $-0.8$ & $1.449\times10^{6}$ & $0$ & $3.230$ & $3.230$ & $1.86\times10^{-9}$ & 0 / 0\\
+10 & $+0.8$ & $1.449\times10^{6}$ & $0$ & $4.351\times10^{5}$ & $\mathbf{1539}$ & $0$ & 1 / 10\\
+20 & $-0.8$ & $4.890\times10^{11}$ & $6.03\times10^{-4}$ & $\mathbf{3.2300}$ & $3.2302$ & $9.77\times10^{-4}$ & 0 / 0\\
+20 & $+0.8$ & $4.890\times10^{11}$ & $0$ & $4.260\times10^{8}$ & $4.260\times10^{8}$ & $0$ & 20 / 20\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+The first control moves issued by the two families agree to within $10^{-4}$ in every case, and to below $10^{-12}$ in 5 of 6 cases, so no closed-loop conclusion is affected; the optimal values, however, disagree in two complementary places. For $N_p = 10$ and $\delta v_0 = +0.8$, the input is saturated at its upper bound over the entire horizon; SLSQP identifies only 1 active constraint and stops at $J = 4.351\times10^{5}$, whereas FISTA with active-set polish identifies all 10 active constraints and finds the corner optimum $J = 1539$ with zero KKT residual, a difference of about 283 times. For $N_p = 20$ and $\delta v_0 = -0.8$, $\cond(H) = 4.890\times10^{11}$ approaches the limit of double precision; the first-order method stalls at a KKT residual of $9.77\times10^{-4}$, and SLSQP attains a slightly lower cost (relative difference $3.8\times10^{-5}$). Active-set methods may terminate prematurely when many constraints are active, and first-order methods lose accuracy under extreme ill-conditioning; running both families in parallel and keeping the better cost is therefore an inexpensive engineering safeguard.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.96\textwidth]{fig08_constrained_lqr_vs_mpc_L3_2.png}
+\caption{Relation between constrained LQR and MPC ($1\times3$ panels). (a) Effect of the terminal weight: without constraints, the first-move error with $P_f = P_{\mathrm{DARE}}$ is identically zero for all $N_p\ge1$, whereas with $P_f = Q$ it decays as $\rho_{\mathrm{cl}}^{2N_p}$; the right axis shows the constrained closed-loop cost (ADFC-MPC below static-cone MPC). (b) Violation-free region of attraction at $\mu = 0.45$: saturated DLQR and static-cone MPC both give $[-0.5789,\,+0.6000]$ (width $1.179\,\mathrm{m/s}$), ADFC-MPC gives $[-1.200,\,+0.5883]$ (width $1.788\,\mathrm{m/s}$, $+51.7\%$). (c) Online solve time per step versus $N_p$ compared with the gait period $T_{\mathrm{step}} = 455.9\,\mathrm{ms}$ (ADFC-MPC: $17.89\,\mathrm{ms}$, $3.9\%$, at $N_p = 20$).}
+\label{fig:f08}
+\end{figure}
+
+Figure~\ref{fig:f08} corresponds to the three conclusions of this subsection. Panel~(a) verifies Proposition~\ref{prop:equiv} on a logarithmic axis: the truncation error with $P_f = Q$ drops from $3.71\times10^{-6}$ to $2.14\times10^{-15}$ over $N_p = 1,2,3$, with a slope of about $\log_{10}\rho_{\mathrm{cl}}^{2} = -4.62$ per step. Panel~(b) shows that the baselines already slip at lift-off at $\delta v_0 = -0.5789\,\mathrm{m/s}$, whereas ADFC-MPC pushes the safe boundary to the lower end of the sweep. Panel~(c) places real-time performance on the true gait time scale: gait-level footstep planning enjoys an ample window for online optimization.
+
+\subsection{Active Energy Regulation under Terrain Disturbances}
+\label{sec:terrain}
+
+\subsubsection{Energy-Uncontrollability Boundary of the Passive SLIP}
+
+Proposition~\ref{prop:energy} states that footstep placement cannot change the total energy of the system. When the ground height changes abruptly, this limitation turns into a permanent steady-state height error.
+
+\begin{proposition}[Residual height error of the single-input SLIP under a terrain step]
+\label{prop:terrain}
+Suppose the ground drops by $|\Delta y_g|$ at some step. Then the total mechanical energy relative to the new ground is permanently raised by $mg|\Delta y_g|$. Since $w_E^{\T}B_P = 0$, no control law that adjusts only the touchdown angle can remove this offset; the closed loop is locked on the offset manifold $E' = E^{*} + mg|\Delta y_g|$ and retains a steady-state error of about $|\Delta y_g|$ in the relative apex height.
+\end{proposition}
+
+The measurements ($\Delta y_g = -0.05\,\mathrm{m}$ at step 3, 20 steps in total) confirm Proposition~\ref{prop:terrain}: after the step, the energy offset of the passive closed loop equals $4.905\,\mathrm{J}$ at every step, the relative height error settles at $+0.05545\,\mathrm{m}$ and the velocity offset at $-0.02691\,\mathrm{m/s}$. The residual height slightly exceeds $0.05\,\mathrm{m}$ because the proportional law gives zero control only at $\delta v = 0$, and $(y^{*} + 0.05,\,v_x^{*})$ is not a fixed point on the offset manifold; the closed loop actually converges to another fixed point $(+0.05545,\,-0.02691)$ on the same manifold, whose energy offset remains exactly $4.905\,\mathrm{J}$, showing that the energy direction is precisely uncontrollable.
+
+\subsubsection{Two-Input SLIP with Extension-Phase Stiffness Modulation}
+
+We introduce the stance stiffness modulation $\Delta k$ in \eqref{eq:stance} as a second input, physically corresponding to active work by a series elastic actuator during the extension phase. Linearization yields the two-input system
+\begin{equation}
+\delta z_{k+1} = A_P\,\delta z_k + B_{\mathrm{act}}\begin{bmatrix}\delta\alpha_k\\ \delta k_k\end{bmatrix},\qquad
+B_{\mathrm{act}} = \begin{bmatrix}1.257 & 6.149\times10^{-5}\\ -6.167 & -5.340\times10^{-6}\end{bmatrix},
+\label{eq:actmodel}
+\end{equation}
+whose second column is $\partial P/\partial(\Delta k)$ (per $\mathrm{N/m}$); the variational and central-difference values agree to a relative error of $5.42\times10^{-9}$. The projection of the new input column onto the energy direction is
+\begin{equation}
+w_E^{\T}B_{\Delta k} = \tfrac12\left(l_0 - l_{\min}\right)^2 = 5.925,
+\label{eq:wEBdk}
+\end{equation}
+with a difference of $9.75\times10^{-12}$ between the numerical and analytical values. Physically, each additional $1\,\mathrm{N/m}$ of stiffness stores and releases an extra $\tfrac12(l_0 - l_{\min})^2$ joules over one compression--rebound cycle. By \eqref{eq:wEBdk}, the energy direction is opened: the controllability matrix $[B_{\mathrm{act}},\ A_PB_{\mathrm{act}}]$ of \eqref{eq:actmodel} has rank 2 (singular values $13.45$ and $0.08369$), the eigenvalues of the two-step Gramian are $7.004\times10^{-3}$ and $180.8$, and the system is completely controllable.
+
+The two input channels are nearly orthogonal in the normal and tangential directions of the iso-energy manifold (Table~\ref{tab:decouple}). The touchdown-angle channel has a normal fraction of $2.17\times10^{-14}$: it is a conservative input that can only redistribute height and velocity at a given energy. The stiffness channel has a normal fraction of $95.89\%$: it is the work-producing input that predominantly changes the total energy. This near-orthogonal structure makes the two-input LQR design transparent: with $Q = \diag(100,10)$, $R = I_2$ and $|\Delta k|\le800\,\mathrm{N/m}$ ($20\%$ of the nominal stiffness), the DARE residuals of all three solvers do not exceed $2.37\times10^{-13}$, and the closed-loop spectral radius is $0.6051$.
+
+\begin{table}[!htbp]
+\centering
+\caption{Decomposition of the two input channels along the iso-energy normal $\hat n_E = [0.9798,\ 0.1998]^{\T}$ and tangent $\hat t_E$.}
+\label{tab:decouple}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lccc@{}}
+\toprule
+\textbf{Input channel} & \textbf{Normal component} & \textbf{Tangential component} & \textbf{Normal fraction}\\
+\midrule
+$\delta\alpha$ (touchdown angle, conservative input) & $-1.37\times10^{-13}$ & $-6.293$ & $2.17\times10^{-14}$\\
+$\delta k$ (stiffness modulation, work-producing input) & $0.05918$ & $-0.01751$ & $95.89\%$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsubsection{Step-Down and Random Rough-Terrain Experiments}
+
+Table~\ref{tab:terrain} reports the results of two experiments. After a single step-down ($\Delta y_g = -0.05\,\mathrm{m}$), the two-input controller applies $\Delta k = -326.8\,\mathrm{N/m}$ in the very first stance phase, lowering the stiffness to dissipate the surplus potential energy; the energy offset falls from $4.905\,\mathrm{J}$ to $2.417\,\mathrm{J}$ and then converges exponentially to zero. The final height error drops to $7.78\times10^{-6}\,\mathrm{m}$, about $7.1\times10^{3}$ times smaller than the residual error of the passive scheme, while the peak stiffness modulation uses only $40.9\%$ of its limit. In the random rough-terrain experiment, with step-wise i.i.d.\ $\Delta y_g\sim\mathcal{U}[-0.03,\,+0.03]\,\mathrm{m}$, the two-input scheme raises the success rate over 20 Monte Carlo trials from $90\%$ to $100\%$, reduces the mean height RMSE by $52.16\%$, and reduces the mean maximum energy drift by $40.55\%$.
+
+\begin{table}[!htbp]
+\centering
+\caption{Terrain-disturbance experiments: passive single-input versus active two-input SLIP.}
+\label{tab:terrain}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lccc@{}}
+\toprule
+\textbf{Metric} & \textbf{Passive single input ($\alpha$)} & \textbf{Active two inputs ($\alpha + \Delta k$)} & \textbf{Change}\\
+\midrule
+\multicolumn{4}{@{}l}{\itshape (a) Single step-down $\Delta y_g = -0.05\,\mathrm{m}$ (20 steps)}\\
+final height error / m & $+0.05545$ & $7.78\times10^{-6}$ & $-99.99\%$\\
+final velocity error / (m/s) & $-0.02691$ & $1.59\times10^{-5}$ & $-99.94\%$\\
+height RMSE over last 10 steps / m & $0.05545$ & $2.86\times10^{-4}$ & $-99.49\%$\\
+height RMSE over all steps / m & $0.04994$ & $0.01290$ & $-74.17\%$\\
+post-step energy offset / J & $4.905$ (constant) & $4.905\to2.417\to\cdots\to0$ & exponentially removed\\
+$\max|\Delta k|$ / (N/m) & $0$ & $326.8$ & $40.9\%$ of limit\\
+\midrule
+\multicolumn{4}{@{}l}{\itshape (b) Random rough terrain, 20 Monte Carlo trials (seed \texttt{20261215})}\\
+success rate & $90\%$ (18/20) & $100\%$ (20/20) & $+10$ percentage points\\
+mean height RMSE / m & $0.04384$ & $0.02097$ & $-52.16\%$\\
+mean velocity RMSE / (m/s) & $0.02302$ & $0.02056$ & $-10.66\%$\\
+mean maximum energy drift / J & $7.171$ & $4.263$ & $-40.55\%$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.96\textwidth]{fig09_terrain_step_active_energy_L3_3.png}
+\caption{Energy-uncontrollability boundary of the passive SLIP under terrain disturbances and active stiffness modulation ($2\times2$ panels). (a) Horizontal velocity $v_{x,k}$ after a single step-down $\Delta y_g = -0.05\,\mathrm{m}$ at step 3: the passive scheme retains $-0.02691\,\mathrm{m/s}$, the active two-input scheme converges to $1.59\times10^{-5}\,\mathrm{m/s}$. (b) Relative apex-height deviation $\Delta y_{a,k}$ (left axis) and mechanical-energy offset $\Delta E_k$ (right axis): the passive scheme is locked at $+0.05545\,\mathrm{m}$ and $+4.905\,\mathrm{J} = mg|\Delta y_g|$, the active scheme decays exponentially to zero. (c) Phase-plane trajectories $(y_a,v_x)$ and the orthogonal decoupling geometry of the $\alpha$ and $\Delta k$ channels: the passive trajectory is locked on the offset energy surface $E' = E^{*} + 4.905\,\mathrm{J}$, while the active scheme crosses energy levels back to the nominal fixed point through the near-normal channel $\mathbf{b}_{\Delta k}$ (normal fraction $95.89\%$). (d) Four metrics over 20 Monte Carlo rough-terrain trials: success rate $90\%\to100\%$, height RMSE $-52.16\%$, velocity RMSE $-10.66\%$, maximum energy drift $-40.55\%$.}
+\label{fig:f09}
+\end{figure}
+
+Figure~\ref{fig:f09} closes the empirical loop of this section. Panels~(a) and~(b) confirm Proposition~\ref{prop:terrain} with time-domain waveforms: after the step, the energy offset of the passive scheme stays at $4.905\,\mathrm{J}$ for 17 consecutive steps, the most direct physical manifestation of the unit-circle uncontrollable mode, whereas the active scheme drives height, velocity and energy offsets to zero simultaneously at the rate $\rho(A_{\mathrm{cl}}) = 0.6051$. Panel~(c) explains this efficiency geometrically: the touchdown-angle channel $\mathbf{b}_\alpha$ is exactly tangent to the iso-energy parabola, whereas the stiffness channel $\mathbf{b}_{\Delta k}$ crosses the energy surface almost perpendicularly; placing an actuator deliberately along the uncontrollable direction gives the two-input system good controllability. In panel~(d), the reduction of velocity RMSE ($10.66\%$) is markedly smaller than that of height RMSE ($52.16\%$), consistent with the division of labor between the two channels revealed in Table~\ref{tab:decouple}.
+
+% ======================================================================
+\section{Continuous-Time Emulation vs.\ Exact Discrete-Time LQR}
+\label{sec:emulation}
+% ======================================================================
+
+This section compares two common design routes on the same two-dimensional SLIP-LIP: (P1) solve the continuous-time CARE for $K_c$ and deploy it with a zero-order hold at period $T_s$; (P2) discretize exactly at $T_s$ first and then solve the DARE for $K_d(T_s)$~\cite{anderson1990}.
+
+\subsection{Problem Setting and Critical Sampling Period}
+
+The plant is the continuous LIP corresponding to \eqref{eq:AdBd}, with $\omega^2 = 23.18\,\mathrm{s^{-2}}$, $Q_c = \diag(10,2)$ and $R_c = 1$. The continuous CARE solution and gain are
+\begin{equation}
+P_c = \begin{bmatrix}5.108 & 0.1862\\ 0.1862 & 0.06644\end{bmatrix},\qquad
+K_c = R_c^{-1}B_c^{\T}P_c = \begin{bmatrix}-4.317 & -1.540\end{bmatrix},
+\label{eq:Kc}
+\end{equation}
+with CARE residual $3.04\times10^{-14}$ and continuous closed-loop poles $\{-2.302,\ -33.41\}$ strictly in the left half-plane. The discrete weights are scaled as $Q_d = Q_cT_s$, $R_d = R_cT_s$, the simulation horizon is $3.0\,\mathrm{s}$, and the initial state is $x_0 = [0.05,\ 0.5]^{\T}$. Route~(P1) deploys the gain of \eqref{eq:Kc}, giving the closed-loop matrix $A_d(T_s) - B_d(T_s)K_c$; solving $\rho(A_d - B_dK_c) = 1$ by Brent's method gives
+\begin{equation}
+T_{s,\mathrm{crit}} = 0.05635\,\mathrm{s},\qquad \omega T_{s,\mathrm{crit}} = 0.2713,\qquad
+T_{s,\mathrm{crit}}/T_{\mathrm{st}} = 0.3422,\qquad T_{s,\mathrm{crit}}/T_{\mathrm{step}} = 0.1236 .
+\label{eq:Tscrit}
+\end{equation}
+By contrast, route~(P2) keeps $\rho<1$ at all 40 test points ($T_s\in[0.005,\,0.45]\,\mathrm{s}$), with spectral radii in $[0.4477,\ 0.9886]$ and DARE residuals not exceeding $1.11\times10^{-15}$.
+
+\begin{table}[!htbp]
+\centering
+\caption{Key nodes of the 40-point sweep: ZOH deployment of the continuous gain (P1) versus exact discrete DARE (P2).}
+\label{tab:emulation}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}ccccccc@{}}
+\toprule
+$T_s/\mathrm{s}$ & $\omega T_s$ & $\rho_{\mathrm{P1}}$ & $\rho_{\mathrm{P2}}$ & $J_{\mathrm{P1}}$ & $J_{\mathrm{P2}}^{*}$ & \textbf{Relative cost degradation}\\
+\midrule
+$0.005000$ & $0.02407$ & $0.9885$ & $0.9886$ & $0.04020$ & $0.04009$ & $+0.27\%$\\
+$0.01641$ & $0.07901$ & $0.9628$ & $0.9629$ & $0.04570$ & $0.04393$ & $+4.03\%$\\
+$0.02782$ & $0.1340$ & $0.9376$ & $0.9380$ & $0.05677$ & $0.04860$ & $+16.80\%$\\
+$0.03923$ & $0.1889$ & $0.9130$ & $0.9138$ & $0.08435$ & $0.05398$ & $+56.28\%$\\
+$0.05064$ & $0.2438$ & $0.8889$ & $0.8904$ & $0.2270$ & $0.05993$ & $+278.7\%$\\
+\midrule
+\multicolumn{7}{@{}c@{}}{\itshape critical point $T_{s,\mathrm{crit}} = 0.05635\,\mathrm{s}$ ($\omega T_s = 0.2713$)}\\
+\midrule
+$0.06205$ & $0.2988$ & $1.219$ & $0.8676$ & $3.687\times10^{7}$ & $0.06634$ & $5.56\times10^{8}$ times\\
+$0.09628$ & $0.4636$ & $2.615$ & $0.8036$ & $2.045\times10^{24}$ & $0.08749$ & $2.34\times10^{25}$ times\\
+$0.1533$ & $0.7383$ & $5.349$ & $0.7109$ & $1.173\times10^{27}$ & $0.1266$ & $9.27\times10^{27}$ times\\
+$0.3017$ & $1.452$ & $16.41$ & $0.5414$ & $3.330\times10^{21}$ & $0.2386$ & $1.40\times10^{22}$ times\\
+$0.4500$ & $2.167$ & $38.29$ & $0.4477$ & $6.481\times10^{18}$ & $0.3576$ & $1.81\times10^{19}$ times\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsection{Three Regimes}
+
+Table~\ref{tab:emulation} reveals three regimes, of which the intermediate one carries the most important engineering warning.
+
+In the first regime, $T_s\ll T_{s,\mathrm{crit}}$, the two routes are practically equivalent. At $T_s = 0.005\,\mathrm{s}$ their spectral radii differ by only $1.6\times10^{-5}$ and their costs by $0.27\%$, confirming the classical result that $K_d(T_s)\to K_c$ when the weights are scaled correctly. Here $K_d = [-4.034,\ -1.419]$ differs from $K_c$ by $6.56\%$ and $7.86\%$ componentwise while the cost differs by only $0.27\%$, showing that the LQR cost is second-order insensitive to gain perturbations near the optimum.
+
+In the second regime, with $T_s$ approaching but not exceeding $T_{s,\mathrm{crit}}$, the closed loop remains stable while performance has already degraded severely. At $T_s = 0.05064\,\mathrm{s}$ (about $0.90\,T_{s,\mathrm{crit}}$), $\rho_{\mathrm{P1}} = 0.8889 < 1$, so an acceptance test that checks stability alone would pass, yet the cost has degraded by $278.7\%$; along the sweep, each increment of about $0.011\,\mathrm{s}$ amplifies the degradation by a factor of 3--5. In the time domain, the velocity component of P1 oscillates with alternating sign ($0.5\to-0.5809\to0.2631\to-0.3591\to0.1314$) and its peak exceeds the initial value, whereas P2 decays smoothly ($0.5\to-0.00996\to-0.1076\to-0.1173$). Such oscillation without divergence is the typical signature of ZOH deployment pushing poles toward the negative real axis.
+
+In the third regime, $T_s>T_{s,\mathrm{crit}}$, P1 diverges outright. Once past the critical value, $\rho_{\mathrm{P1}}$ jumps to $1.219$ and reaches $38.29$ at $T_s = 0.45\,\mathrm{s}$. At $T_s = 0.2\,\mathrm{s}$ the position component diverges to $-1.60\times10^{12}\,\mathrm{m}$ within 15 steps, while P2 converges to $1.85\times10^{-4}\,\mathrm{m}$. $J_{\mathrm{P1}}$ peaks near $T_s\approx0.15\,\mathrm{s}$ and then falls; this is not a performance improvement but an artifact of the fixed simulation horizon, in which the number of steps $T_{\mathrm{sim}}/T_s$, and hence the number of divergent accumulation steps, decreases.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.96\textwidth]{fig10_minicase_a_care_vs_dare.png}
+\caption{Continuous-time emulation versus exact discrete-time design: ZOH deployment of the CARE gain (P1) and exact discrete DARE (P2) ($1\times3$ panels). (a) Closed-loop spectral radius $\rho(A_d - B_dK)$ versus $T_s$: P1 crosses $\rho = 1$ at $T_{s,\mathrm{crit}} = 0.05635\,\mathrm{s}$ and rises to $38.29$, while P2 stays within $[0.4477,\ 0.9886]$. (b) Migration of the closed-loop poles with $T_s$: beyond $T_s = 0.05635\,\mathrm{s}$ the P1 poles leave the unit circle along the negative real axis (flip-type oscillatory divergence at 35 sample points), whereas the P2 poles always remain inside. (c) Log-magnitude time responses and relative cost degradation at representative sampling periods ($T_s = 0.0500\,\mathrm{s} < T_{s,\mathrm{crit}}$ and $T_s = 0.0764\,\mathrm{s} > T_{s,\mathrm{crit}}$).}
+\label{fig:f10}
+\end{figure}
+
+Figure~\ref{fig:f10} presents this mechanism from three angles. In panel~(a), the spectral radii of the two routes part ways after the critical point: P1 holds on to the continuous gain and overshoots because of the phase lag introduced by the zero-order hold, while the gain of P2 decreases adaptively with $T_s$ and remains stabilizing over the entire interval. Panel~(b) shows that the dominant pole of P1 crosses $z = -1$ along the negative real axis, a discrete flip-type divergence consistent with the physical mechanism of overshoot under high-gain sampled feedback. Panel~(c) and Table~\ref{tab:emulation} together show that the stability boundary lags far behind the performance boundary: at $T_s = 0.0500\,\mathrm{s}$, P1 converges but its cost degrades by nearly a factor of three, and beyond the critical value ($T_s = 0.0764\,\mathrm{s}$, $\rho = 1.784$) the position response diverges to the order of $10^{7}$--$10^{9}$ within $3\,\mathrm{s}$.
+
+These quantitative results lead to the following discrete-design guidelines.
+\begin{enumerate}[leftmargin=2em,itemsep=1.5pt,topsep=3pt]
+\item For plants with open-loop unstable modes, the exact discrete DARE should be preferred. Its cost of computation is comparable to that of the CARE, yet it guarantees closed-loop stability and optimal cost at every $T_s$.
+\item If a continuous gain must be reused, the dimensionless quantity $\omega T_s$ should serve as the criterion. By \eqref{eq:Tscrit}, $\omega T_{s,\mathrm{crit}} = 0.2713$ here, i.e., the sampling period must not exceed about $27\%$ of the unstable time constant $1/\omega$; this criterion transfers to LIP/SLIP systems with any $\omega$.
+\item The performance margin should be markedly stricter than the stability margin. Keeping the cost degradation below $5\%$ requires $\omega T_s\lesssim0.079$, i.e., $T_s\lesssim0.0164\,\mathrm{s}$, about $29\%$ of $T_{s,\mathrm{crit}}$.
+\item Acceptance tests should report both $\rho(T_s)$ and $J(T_s)/J^{*}(T_s)$, with weights scaled as $Q_d = Q_cT_s$, $R_d = R_cT_s$; otherwise $K_d$ does not converge to $K_c$ as $T_s\to0$ and the two routes lose comparability.
+\end{enumerate}
+
+% ======================================================================
+\section{Conclusion and Future Work}
+\label{sec:conclusion}
+% ======================================================================
+
+\subsection{Conclusion}
+
+Taking the single-leg SLIP of a quadrupedal robot as the plant, this paper has established a complete design chain from exact linearization and discrete LQR synthesis to constraint handling and terrain-disturbance rejection. The main conclusions are as follows.
+\begin{enumerate}[leftmargin=2em,itemsep=2pt,topsep=3pt]
+\item Conservation laws set the capability boundary of footstep control (C1). The Poincar\'e linearization of the lossless SLIP necessarily contains an uncontrollable mode on the unit circle, so the two-dimensional footstep LQR is not stabilizable; exact reduction along the iso-energy manifold yields the controllable system $(a_P,b_P) = (1.8883,\,-6.1666)$, solved consistently by three solver levels to $1.78\times10^{-15}$. General-purpose DARE solvers silently return spurious solutions for non-stabilizable plants, so numerical results must carry independent residual certificates.
+\item The saltation correction has two faces (C1). The lift-off correction is annihilated identically on the apex section, but the correction itself is $O(1)$, and omitting it from lift-off-angle sensitivities causes a $21.37\%$ relative error; whether it may be dropped must be settled by proof.
+\item Friction violation on the true SLIP is two-sided and asymmetric (C2). Hard deceleration produces touchdown slip, whereas hard acceleration produces a hidden lift-off push-off slip that is invisible to static touchdown-angle constraints. ADFC-MPC builds state-dependent constraints from the full saltation gradient, achieves zero violations, widens the region of attraction by $51.7\%$ at short horizons, and does so at lower cost.
+\item Placing a work-producing actuator along the uncontrollable direction restores complete controllability (C3). The stiffness-modulation channel has a $95.89\%$ normal fraction and is nearly orthogonal to the touchdown-angle channel; it reduces the residual height error after a step-down to $7.78\times10^{-6}\,\mathrm{m}$ and raises the rough-terrain success rate from $90\%$ to $100\%$.
+\item On the numerical side, the collapse of symplectic shooting originates from cancellation inside the symplectic propagator rather than from singularity of the shooting Jacobian, and block-banded multiple shooting makes the error independent of the horizon length. The sampling-time analysis and the emulation study show that the Gramian condition number is U-shaped in $T_s$ and that the stability boundary of continuous-gain emulation ($T_{s,\mathrm{crit}} = 0.05635\,\mathrm{s}$) lags far behind its performance boundary.
+\end{enumerate}
+
+\subsection{Future Work}
+
+The framework developed here extends naturally in four directions. First, extension to three-dimensional rigid-body SLIP with trunk pitch and roll--yaw coupling raises the dimension of the Poincar\'e map to 6--8 and enlarges the conserved quantities from mechanical energy alone to energy and angular momentum. The saltation variational framework \eqref{eq:APBP} and the principle of placing actuators along uncontrollable directions carry over directly, and inter-leg phase coupling in a diagonal trot can be handled with block-structured Poincar\'e maps. Second, fusing visual terrain perception with ADFC-MPC turns terrain disturbances from feedback correction into feedforward compensation: given a predicted terrain profile and per-step friction estimates over the horizon, the asymmetric safe-angle constraints \eqref{eq:amin}--\eqref{eq:amax} become time-varying, releasing control authority on high-friction segments and tightening early on low-friction ones. Third, ADFC-MPC and extension-phase active stiffness modulation can be carried to three-dimensional multi-leg hardware platforms with real-time IMU and foot-force estimation; with a per-step solve time of about $4\%$ of the gait period, the method already has the real-time margin required for embedded deployment. Fourth, a staged hardware program can first validate the one-dimensional reduced DLQR and the safe-angle constraints on a single-leg hopping rig and then scale to the full robot, accounting for swing-leg tracking bandwidth, the stiffness-modulation rate of series elastic actuators, and apex-state estimation latency.
+
+% ----------------------------------------------------------------------
+\begin{thebibliography}{99}
+\small
+\setlength{\itemsep}{1.5pt}
+\setlength{\parskip}{0pt}
+
+\bibitem{blickhan1989} R.~Blickhan, ``The spring-mass model for running and hopping,'' \emph{Journal of Biomechanics}, vol.~22, no.~11--12, pp.~1217--1227, 1989.
+
+\bibitem{geyer2006} H.~Geyer, A.~Seyfarth, and R.~Blickhan, ``Compliant leg behaviour explains basic dynamics of walking and running,'' \emph{Proceedings of the Royal Society B: Biological Sciences}, vol.~273, no.~1603, pp.~2861--2867, 2006.
+
+\bibitem{raibert1986} M.~H. Raibert, \emph{Legged Robots That Balance}. Cambridge, MA, USA: MIT Press, 1986.
+
+\bibitem{tedrake} R.~Tedrake, \emph{Underactuated Robotics: Algorithms for Walking, Running, Swimming, Flying, and Manipulation}. Course Notes for MIT 6.832. [Online]. Available: \url{https://underactuated.mit.edu/}
+
+\bibitem{leine2004} R.~I. Leine and H.~Nijmeijer, \emph{Dynamics and Bifurcations of Non-Smooth Mechanical Systems}. Berlin, Germany: Springer, 2004.
+
+\bibitem{kajita2001} S.~Kajita, F.~Kanehiro, K.~Kaneko, K.~Yokoi, and H.~Hirukawa, ``The 3D linear inverted pendulum mode: A simple modeling for a biped walking pattern generation,'' in \emph{Proc. IEEE/RSJ Int. Conf. Intelligent Robots and Systems (IROS)}, 2001, pp.~239--246.
+
+\bibitem{seyfarth2002} A.~Seyfarth, H.~Geyer, M.~G\"unther, and R.~Blickhan, ``A movement criterion for running,'' \emph{Journal of Biomechanics}, vol.~35, no.~5, pp.~649--655, 2002.
+
+\bibitem{katz2019} B.~Katz, J.~Di~Carlo, and S.~Kim, ``Mini Cheetah: A platform for pushing the limits of dynamic quadruped control,'' in \emph{Proc. IEEE Int. Conf. Robotics and Automation (ICRA)}, 2019, pp.~6295--6301.
+
+\bibitem{anderson1990} B.~D.~O. Anderson and J.~B. Moore, \emph{Optimal Control: Linear Quadratic Methods}. Englewood Cliffs, NJ, USA: Prentice-Hall, 1990.
+
+\bibitem{bertsekas} D.~P. Bertsekas, \emph{Dynamic Programming and Optimal Control}, 4th~ed. Belmont, MA, USA: Athena Scientific, 2017.
+
+\bibitem{kleinman1968} D.~L. Kleinman, ``On an iterative technique for Riccati equation computations,'' \emph{IEEE Transactions on Automatic Control}, vol.~13, no.~1, pp.~114--115, 1968.
+
+\bibitem{betts2010} J.~T. Betts, \emph{Practical Methods for Optimal Control and Estimation Using Nonlinear Programming}, 2nd~ed. Philadelphia, PA, USA: SIAM, 2010.
+
+\bibitem{rawlings2017} J.~B. Rawlings, D.~Q. Mayne, and M.~M. Diehl, \emph{Model Predictive Control: Theory, Computation, and Design}, 2nd~ed. Madison, WI, USA: Nob Hill Publishing, 2017.
+
+\bibitem{boyd2004} S.~Boyd and L.~Vandenberghe, \emph{Convex Optimization}. Cambridge, U.K.: Cambridge University Press, 2004.
+
+\bibitem{beck2009} A.~Beck and M.~Teboulle, ``A fast iterative shrinkage-thresholding algorithm for linear inverse problems,'' \emph{SIAM Journal on Imaging Sciences}, vol.~2, no.~1, pp.~183--202, 2009.
+
+\end{thebibliography}
+
+% ======================================================================
+%  APPENDICES
+% ======================================================================
+\clearpage
+\appendixsections
+
+\section{Reproducibility and Code Verification}
+\label{app:repro}
+
+The software environment is Python 3.12.7, NumPy 2.5.5, SciPy 1.18.1, SymPy 1.14.0, Matplotlib 3.11.2 and pytest 9.2.0, with exact versions pinned in \texttt{requirements.txt}. The global random seed is \texttt{20261214} (\texttt{20261215} for the Monte Carlo study), and the integration step is $\Delta t = 2\times10^{-4}\,\mathrm{s}$ ($4\times10^{-4}\,\mathrm{s}$ in parameter sweeps). All data are stored as JSON; non-finite values are serialized as \texttt{null}, and divergence or failure is flagged explicitly by dedicated fields. The complete pipeline is reproduced by
+{\footnotesize
+\begin{verbatim}
+uv venv .venv --python 3.12
+uv pip install --python .venv/bin/python -r requirements.txt
+.venv/bin/python src/symbolic_derivation.py        # 93/93 symbolic checks
+.venv/bin/python src/experiments.py                # 9 experiment groups
+.venv/bin/pytest -v tests/test_optimal_control.py  # 46/46 unit tests
+.venv/bin/python scripts/plot_figures_en.py        # 10 English figures
+.venv/bin/python scripts/render_videos.py          # 4 physics animations (MP4 + GIF)
+\end{verbatim}
+}
+
+\noindent The 46 unit tests cover boundary conditions and event-location accuracy, mechanical-energy conservation at three levels, Riccati/PMP/HJB residual certificates, the two-branch limits of extreme-parameter degeneration, and constraint satisfaction with cross-solver consistency. Table~\ref{tab:repro} summarizes the runtime and key evidence of each experiment group. All code, result files and figure scripts are publicly available at \url{https://github.com/Tsing-yuan/zuiyoukongzhizuoye}, which also hosts animated physics visualizations of the closed-loop SLIP simulations that complement the static figures of this paper.
+
+\begin{table}[!htbp]
+\centering
+\caption{Reproducibility evidence and runtime per experiment group.}
+\label{tab:repro}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llcl@{}}
+\toprule
+\textbf{Experiment} & \textbf{Content} & \textbf{Runtime / s} & \textbf{Key evidence}\\
+\midrule
+Exp~1 & nominal periodic orbit and physical plausibility & $0.01308$ & 8/8 criteria; energy error $1.33\times10^{-14}$\\
+Exp~2 & linearization, saltation, uncontrollable mode, stability map & $3.218$ & variational vs.\ difference $2.97\times10^{-9}$\\
+Exp~3 & three-level DARE, dual-track verification, shooting collapse & $1.097$ & three tracks agree to $6.11\times10^{-16}$\\
+Exp~4 & sampling time and Gramian & $0.3208$ & U-shape minimum $472.8$ ($T_s = 0.03792\,\mathrm{s}$)\\
+Exp~5 & analytical LQR: four-route comparison and deployment & $1.408$ & max.\ residual $8.88\times10^{-15}$\\
+Exp~6 & friction cone and five-controller comparison & $4.441$ & 60 cases; ADFC zero violations\\
+Exp~7 & constrained LQR vs.\ MPC, region of attraction & $32.12$ & equivalence deviation $0$\\
+Exp~8 & active energy regulation under terrain disturbances & $4.571$ & $w_E^{\T}B_{\Delta k}$ error $9.75\times10^{-12}$\\
+Exp~9 & continuous-time emulation vs.\ exact discrete LQR & $0.02324$ & $T_{s,\mathrm{crit}} = 0.05635\,\mathrm{s}$\\
+\midrule
+Total & 9 experiment groups & $47.38$ & 93/93 symbolic checks; 46/46 unit tests\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+% ----------------------------------------------------------------------
+\clearpage
+\section{Auxiliary Tool Interaction Log and Independent Technical Audit}
+\label{app:audit}
+
+\subsection{Author Contributions and Use of Auxiliary Tools}
+
+Qingyuan Liu (SA26010030) independently conceived, derived, implemented and verified the hybrid SLIP simulator, the saltation variational linearization, the SymPy symbolic verification suite, the analytical derivations, the proposed ADFC-MPC and extension-phase active stiffness modulation algorithms, all numerical solvers (RK4 with event location, value iteration, Kleinman--Newton, block-tridiagonal multiple shooting, QP-KKT, and FISTA with active-set polish), all experiments, visualizations and the manuscript. Table~\ref{tab:contrib} itemizes these contributions.
+
+DeepSeek (DeepSeek-V4.1-Flash) was queried solely during early literature and idea exploration as an auxiliary formula quick-check, across 5 brief sessions comprising 18 turns. Every response was independently verified analytically and numerically. Seven substantive technical errors (E1--E7) were identified, refuted with concrete counterexamples, and documented in Table~\ref{tab:audit}; E6 and E7 were found in a second round of review. No DeepSeek-generated code entered the repository. The complete transcripts are archived in \texttt{ai\_logs/deepseek\_conversations.json} and \texttt{ai\_logs/deepseek\_audit\_transcript.md}, and the structured audit record in \texttt{ai\_logs/error\_audit\_structured.json}.
+
+\begin{table}[!htbp]
+\centering
+\caption{Author contributions (Qingyuan Liu, SA26010030).}
+\label{tab:contrib}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}L{0.17\textwidth}L{0.63\textwidth}L{0.14\textwidth}@{}}
+\toprule
+\textbf{Work item} & \textbf{Content} & \textbf{Contributor}\\
+\midrule
+Physical modeling & SLIP hybrid dynamics, unilateral spring, event switching surfaces and stiffness-modulation extension & Qingyuan Liu\\
+Theory & Analytical derivation pages; Propositions~\ref{prop:salt}--\ref{prop:pmp}, \ref{prop:equiv} and~\ref{prop:terrain} with proofs & Qingyuan Liu\\
+Symbolic verification & \texttt{symbolic\_derivation.py}: 7 modules, 79 formulas, 93 SymPy checks & Qingyuan Liu\\
+Numerical implementation & RK4 with bisection event location, value iteration, Kleinman--Newton, block-banded multiple shooting, QP-KKT, FISTA with active-set polish & Qingyuan Liu\\
+Methods and experiments & ADFC-MPC and two-input stiffness-modulated SLIP; 9 experiment groups including the emulation study & Qingyuan Liu\\
+Testing and reporting & 46 \texttt{pytest} unit tests; 10 figure sets; 4 physics animations; manuscript & Qingyuan Liu\\
+Auxiliary-tool audit & Item-by-item review of 5 sessions (18 turns); diagnosis and correction of 7 errors & Qingyuan Liu\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Interaction Overview}
+
+Each session followed the same protocol: a question was posed in natural language; every formula and code fragment in the response was independently re-derived or executed, with targeted numerical experiments designed for any suspicious point; the issues found were put back to the tool as concrete counterexamples, its replies were recorded, and the author's own solution was implemented. Table~\ref{tab:ailog} summarizes the sessions. The prompt excerpts are translated from the original Chinese prompts archived in \texttt{ai\_logs/}; omissions are marked by ``\ldots''.
+
+\begin{table}[!htbp]
+\centering
+\caption{Overview of the DeepSeek sessions (prompt excerpts translated from the original Chinese).}
+\label{tab:ailog}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}L{0.07\textwidth}L{0.16\textwidth}L{0.56\textwidth}L{0.055\textwidth}L{0.075\textwidth}@{}}
+\toprule
+\textbf{Session} & \textbf{Topic} & \textbf{Prompt excerpts} & \textbf{Turns} & \textbf{Errors}\\
+\midrule
+S1 & Modeling and periodic-orbit linearization & Initial: ``Help me sort out how to write the SLIP dynamics, and then how to linearize around the periodic orbit to obtain the discrete state matrices A and B \ldots''\newline Follow-up: ``Isn't the undamped SLIP strictly energy-conserving? \ldots Don't A and B then have an uncontrollable mode with eigenvalue 1?'' & 4 & E1, E2\\
+\addlinespace[2pt]
+S2 & Analytical LQR and degenerate limits & ``Given the step time Ts, minimize the horizontal velocity error and derive the analytical discrete LQR solution \ldots How do the gain K and the closed-loop pole change as R tends to infinity or to 0?'' & 2 & E3\\
+\addlinespace[2pt]
+S3 & Sampling time and Gramian & Initial: ``How exactly should Ts be defined, and how is the controllability Gramian computed \ldots''\newline Follow-up: ``Your table says the condition number improves as Ts grows---that seems wrong? \ldots it shows a U-shaped curve.'' & 4 & E4\\
+\addlinespace[2pt]
+S4 & Friction-cone constraints and implementation & Initial: ``Write a Python snippet comparing unconstrained LQR with friction-cone-constrained control \ldots''\newline Follow-up: ``Where would a single unactuated point-foot leg get an external pushing force from? \ldots Under hard acceleration, even if the touchdown angle stays within arctan(mu), wouldn't the foot also slip at the instant of lift-off?'' & 4 & E5, E6\\
+\addlinespace[2pt]
+S5 & Dual-track verification & Initial: ``Write out the PMP necessary conditions, the transversality condition and the direct QP form of finite-horizon discrete LQR \ldots''\newline Follow-up: ``Once N exceeds 30 steps the shooting-matrix condition number jumps above 1e15 and the solution collapses completely \ldots'' & 4 & E7\\
+\midrule
+\multicolumn{5}{@{}l@{}}{Total: 5 sessions, 18 turns, cumulative response time $976.4\,\mathrm{s}$, 7 errors identified.}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\FloatBarrier
+\subsection{Tool Output, Independent Verification and Correction}
+
+Table~\ref{tab:audit} lists all seven errors, giving for each the original tool output, the basis of the independent verification, and the correction with its numerical validation.
+
+{\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.08}
+\begin{longtable}{@{}L{0.04\textwidth}L{0.265\textwidth}L{0.315\textwidth}L{0.315\textwidth}@{}}
+\caption{Auxiliary-tool output, independent verification and correction.}\label{tab:audit}\\
+\toprule
+\textbf{ID} & \textbf{Original tool output} & \textbf{Basis of independent verification} & \textbf{Correction and numerical validation}\\
+\midrule
+\endfirsthead
+\multicolumn{4}{@{}l}{\small Table~\thetable\ (continued)}\\
+\toprule
+\textbf{ID} & \textbf{Original tool output} & \textbf{Basis of independent verification} & \textbf{Correction and numerical validation}\\
+\midrule
+\endhead
+\midrule
+\multicolumn{4}{r@{}}{\small continued on next page}\\
+\endfoot
+\bottomrule
+\endlastfoot
+E1 & For the lossless SLIP, took the two-dimensional state $[h,v_x]$ with the touchdown angle as single input and solved the two-dimensional DARE directly; also suggested fixing $v_{*}$ and solving for $(h_{*},\theta_{*})$ by two-dimensional shooting.
+& Conservation gives $w_E^{\T}A_P = w_E^{\T}$ and $w_E^{\T}B_P = 0$, so an uncontrollable mode lies on the unit circle and the DARE has no stabilizing solution for $Q\succ0$ (Proposition~\ref{prop:energy}); the two periodicity equations are functionally dependent, so the two-dimensional shooting Jacobian is always singular.
+& One-dimensional shooting for $\alpha^{*}$; exact reduction along the iso-energy manifold; $\Delta k$ introduced when height must also be stabilized. Measured: $|\lambda_1 - 1| = 4.00\times10^{-15}$, rank one; the general-purpose solver silently returns a spurious solution with residual $1.005$; after reduction, four DARE solvers agree to $1.78\times10^{-15}$.\\
+\addlinespace[3pt]
+E2 & After writing the lift-off correction $E_s$, asserted without proof that ``without the event-time correction one may approximate $E_s\approx\Phi$.''
+& $DE_s\equiv D\Phi$ holds only for apex invariants and must be proved via $Df_{\mathrm{lo}}\equiv0$; $\|E_s - \Phi\|_F = 4.410$ is $O(1)$, so the correction cannot be omitted from lift-off-angle sensitivities (Proposition~\ref{prop:salt}).
+& Separate the apex annihilation property from the dependence of four-dimensional lift-off quantities on the full $E_s$. Measured: omitting the correction biases the lift-off-angle sensitivity by $0.1529$ ($21.37\%$ relative); the full $E_s$ matches central differences to $1.55\times10^{-9}$.\\
+\addlinespace[3pt]
+E3 & After deriving the two-dimensional LIP equations in absolute coordinates, claimed that ``keeping only the velocity row, one may approximately take $a = \cosh\omega T_s$, $b = -\omega\sinh\omega T_s$.''
+& In absolute coordinates the velocity row contains an unstable position-coupling term, and dropping it makes the error diverge; the one-dimensional velocity equation holds exactly only when the control is the body-relative footstep (Remark~\ref{rem:lip}).
+& Re-derived with the relative footstep and gave the Raibert neutral-point expansion \eqref{eq:ustar}; all 10 checks of SymPy module~3 pass; the exact reduced-SLIP law converges in 12/12 cases on the nonlinear SLIP.\\
+\addlinespace[3pt]
+E4 & Claimed that ``as $T_s$ grows, $\lambda_{\min}$ increases and the condition number may improve''; also mixed continuous discretization with ``planning once per step''.
+& The unstable mode makes the largest Gramian eigenvalue grow exponentially with $T_s$, so the condition number is U-shaped rather than monotonically improving; the three time scales must be distinguished (Section~\ref{sec:timescales}).
+& Distinguish $\Delta t$, $T_s$ and $T_{\mathrm{step}}$ and compare fairly via the continuous-equivalent cost. Measured: minimum $472.8$ ($T_s = 0.03792\,\mathrm{s}$), right-end amplification $2.61\times10^{9}$; at $T_s = 0.02\,\mathrm{s}$ the first footstep exceeds the leg length.\\
+\addlinespace[3pt]
+E5 & Replaced footstep planning by a model of ``standing in place $+$ an external CoM thrust $[u_x,u_z]$''; the spring force lacked the unilateral condition; active-set enumeration built an over-determined, singular KKT system at $r = 3$.
+& An unactuated point foot cannot apply arbitrary CoM forces; without the unilateral condition, a tensile force $F_z<0$ arises; checking the friction cone only at the start of each discrete step cannot guarantee slip-free stance.
+& Discarded that code and rebuilt the five controllers on the unilateral-spring hybrid SLIP. Measured: 5 controllers $\times$ 3 values of $\mu$, 60 cases in total, with the continuous in-stance friction ratio checked at every step; $F_{z,\min} = 2.11\times10^{-13}\,\mathrm{N}\ge0$.\\
+\addlinespace[3pt]
+E6 & In the second-round revision: hard-coded the touchdown height as the constant 0.90; on detecting a cone violation, scaled the touchdown angle proportionally toward 0; used a fixed step of $0.002\,\mathrm{s}$ without event interpolation but differenced with $10^{-4}$.
+& A fixed touchdown height makes the touchdown leg length $\neq l_0$ and injects spurious energy; lift-off slip stems from too small a touchdown angle, and since $\partial\theta_{\mathrm{lo}}/\partial\alpha = +1.8883>0$, shrinking the angle aggravates the slip; jumps across events contaminate difference derivatives.
+& Exact event location enforcing $y_{\mathrm{td}} = l_0\cos\alpha$; a correctly oriented lower bound $\alpha\ge\alpha_{\min}(v_k,\mu)$. Measured: at $\delta v_0 = -0.8$ all four baselines violate at lift-off, while ADFC-MPC has zero violations at cost $6.856<7.137$.\\
+\addlinespace[3pt]
+E7 & Recommended single forward shooting for invertible $A$, stating that ``the TPBVP is linear, so Newton converges essentially in one step''; in the next round, endorsed the explanation that ``the shooting matrix's condition number explodes''.
+& The Hamiltonian transfer matrix is symplectic, so the condition number of $\Phi = T^{N}$ grows as $\rho(T)^{2N}$ regardless of the invertibility of $A$; measured $\cond(M)$ is non-monotone, and the true root cause is cancellation of significant digits inside $\Phi$.
+& Switched to block-banded multiple shooting with three-way cross-checking. Measured ($\rho(A_{\mathrm{cl}}) = 0.6754$, $\rho(T) = 11.76$): single shooting errs by $7.04\times10^{26}$ at $N = 40$, whereas the multiple-shooting error stays at the $1.94\times10^{-16}$ level.\\
+\end{longtable}
+}
+
+% ----------------------------------------------------------------------
+\clearpage
+\section{Standalone One-Page Error Diagnosis Report}
+\label{app:report}
+
+{\footnotesize
+\setlength{\parskip}{2.2pt}
+\setlength{\parindent}{0pt}
+This report selects the four most representative errors from Table~\ref{tab:audit} for in-depth diagnosis. Each diagnosis gives four elements: the original tool output, the theoretical and physical basis, the correction, and its numerical validation.
+
+\vspace{5pt}
+\noindent\textbf{Diagnosis 1: Uncontrollable energy mode and the silent spurious solution of a general-purpose solver (E1)}\par
+\textit{Original output.} For the lossless SLIP, took the two-dimensional state $z = [h,v_x]^{\T}$ with the touchdown angle as single input and substituted it directly into the two-dimensional infinite-horizon DARE; also suggested fixing $v_{*}$ and solving for $(h_{*},\theta_{*})$ by two-dimensional shooting.
+
+\textit{Theoretical and physical basis.} Differentiating the conservation law $E(P(z,u)) = E(z)$ gives $w_E^{\T}A_P = w_E^{\T}$ and $w_E^{\T}B_P = 0$ with $w_E = [mg,\,mv_{*}]^{\T}$. By the PBH test, $\lambda_1 = 1$ lies on the unit circle and is uncontrollable; every $K$ leaves this eigenvalue in the closed loop, and for $Q\succ0$ the DARE has no stabilizing solution. The two periodicity equations are functionally dependent, so the two-dimensional shooting Jacobian always has rank one.
+
+\textit{Correction.} Fix both $(y^{*}_{\mathrm{apex}},v_x^{*})$ and solve for $\alpha^{*}$ by one-dimensional shooting; reduce exactly along the iso-energy tangent $p_{\mathrm{tan}} = [-v_x^{*}/g,\,1]^{\T}$ to the controllable scalar system $(a_P,b_P)$; introduce the stiffness modulation $\Delta k$ when height and velocity must be stabilized jointly.
+
+\textit{Numerical validation.} $|\lambda_1 - 1| = 4.00\times10^{-15}$, $|w_E^{\T}B_P| = 1.37\times10^{-11}$, controllability-matrix singular values $13.45$ and $1.37\times10^{-13}$. The general-purpose DARE solver raises no error yet returns a spurious solution with $\|P\|_F = 1.41\times10^{8}$, residual $1.005$ and closed-loop spectral radius $1 - 2.73\times10^{-14}$. After reduction, four DARE solvers agree to $1.78\times10^{-15}$ with $\lambda_{\mathrm{cl}} = 0.004907$; the two-input system has rank 2 and smallest Gramian eigenvalue $7.004\times10^{-3}$.
+
+\vspace{5pt}
+\noindent\textbf{Diagnosis 2: The two faces of the saltation correction (E2)}\par
+\textit{Original output.} After writing $E_s = \Phi - f_{\mathrm{lo}}\nabla g^{\T}\Phi/(\nabla g^{\T}f_{\mathrm{lo}})$, asserted without proof that ``without the event-time correction one may approximate $E_s\approx\Phi$.''
+
+\textit{Theoretical and physical basis.} The Lie derivative of the apex invariant $\eta = y + v_y^2/(2g)$ along the flight flow vanishes and $f^{+} = f^{-}$ at lift-off, so $Df_{\mathrm{lo}}\equiv0$ and the rank-one correction is annihilated exactly by the apex projection. This property holds only for apex invariants: $\|E_s - \Phi\|_F = 4.410$ is $O(1)$ and cannot be omitted for the four-dimensional lift-off state or for $\nabla\theta_{\mathrm{lo}}$; on the touchdown side, $-1/\tau_1 = -6.868$ cannot be omitted either.
+
+\textit{Correction.} Proposition~\ref{prop:salt} strictly separates the apex annihilation property from the dependence of the lift-off-angle sensitivity on the full $E_s$; ADFC-MPC always computes $\partial\theta_{\mathrm{lo}}/\partial(y,v_x,\alpha)$ with the full $E_s$ and cross-checks it against central differences.
+
+\textit{Numerical validation.} $\|Df_{\mathrm{lo}}\| = 2.98\times10^{-14}$ and $\|A_P - A_P^{\mathrm{no\text{-}salt}}\| = 8.16\times10^{-16}$. On the lift-off-angle sensitivity the full $E_s$ matches central differences to $1.55\times10^{-9}$, whereas using $\Phi$ changes $\partial\theta_{\mathrm{lo}}/\partial\alpha$ from $1.888$ to $2.041$, a $21.37\%$ relative error; omitting the touchdown event term causes an error of $1.280$.
+
+\vspace{5pt}
+\noindent\textbf{Diagnosis 3: Model substitution and reversed angle-shrinking logic in friction-cone handling (E5, E6)}\par
+\textit{Original output.} The first round replaced footstep planning by a ``standing in place $+$ external CoM thrust'' model whose spring force lacked the unilateral condition. After the second-round revision, the touchdown height was still hard-coded as 0.90, and on detecting a cone violation the touchdown angle was scaled down proportionally, $0.95\to0$.
+
+\textit{Theoretical and physical basis.} An unactuated point foot cannot apply an external CoM thrust, and without the unilateral condition a tensile force $F_z<0$ arises. A fixed touchdown height makes the touchdown leg length $\neq l_0$ and injects spurious energy. Lift-off slip under hard acceleration stems from too small a touchdown angle: the full $E_s$ gives $\partial\theta_{\mathrm{lo}}/\partial\alpha = +1.8883>0$, so only increasing the touchdown angle reduces $|\theta_{\mathrm{lo}}|$, and shrinking it aggravates the slip.
+
+\textit{Correction.} Rebuild all controllers on the unilateral-spring hybrid SLIP; enforce $y_{\mathrm{td}} = l_0\cos\alpha$ by exact event location; construct the correctly oriented two-sided constraints $\alpha_{\min}(v_k,\mu)\le\alpha_k\le\alpha_{\max}(\mu)$ from $(c_v,c_\alpha) = (-0.4161,\,+1.8883)$, and optimize in receding horizon with the DARE solution as terminal cost.
+
+\textit{Numerical validation.} At $\delta v_0 = -0.8\,\mathrm{m/s}$ and $\mu = 0.45$, the touchdown angle is $3.819^\circ$ ($\mu_{\mathrm{td}} = 0.06675$) while the lift-off angle is $-27.32^\circ$ ($\mu_{\mathrm{lo}} = 0.5166$). All four baselines violate at lift-off; ADFC-MPC has zero violations ($\max\mu = 0.3598$) at cost $6.856<7.137$, and at short horizons the violation-free region of attraction widens from $1.179$ to $1.788\,\mathrm{m/s}$ ($+51.7\%$).
+
+\vspace{5pt}
+\noindent\textbf{Diagnosis 4: The true mechanism of the collapse of symplectic shooting (E7)}\par
+\textit{Original output.} Recommended single forward shooting $\lambda_{k+1} = A^{-\T}(\lambda_k - Qx_k)$ for invertible $A$, stating that ``the TPBVP is linear, so Newton converges essentially in one step''; in the next round, endorsed the intuitive explanation that ``the shooting-matrix condition number jumps to $10^{15}$.''
+
+\textit{Theoretical and physical basis.} The state--costate transfer matrix $T$ is symplectic, its eigenvalues occur in reciprocal pairs, and $\cond(T^{N})\sim\rho(T)^{2N}$; invertibility of $A$ ($\det A_d = 1$) does not change this. The amplification factor $\rho(T)^{N}$ appears in every column of $M$ and largely cancels in column ratios, so $\cond(M)$ does not diverge monotonically; the true cause of the collapse is catastrophic cancellation of significant digits when forming and solving $\Phi = T^{N}$.
+
+\textit{Correction.} Switch to block-banded multiple shooting, which solves the state and costate equations jointly over the whole horizon and never forms $T^{N}$; monitor $\cond(M)$, $\cond(\Phi)$, $\rho(T)^{N}$ and $\mathrm{err}_U$ simultaneously to locate the root cause, and cross-check against QP-KKT and dynamic programming.
+
+\textit{Numerical validation.} $\rho(T) = 11.76$. For $N = 5\ldots40$, $\cond(\Phi)$ grows from $7.96\times10^{10}$ to $1.53\times10^{19}$ and $\mathrm{err}_U$ from $5.87\times10^{-12}$ to $7.04\times10^{26}$, tracking $\varepsilon_{\mathrm{mach}}\rho(T)^{N}$; $\cond(M)$ peaks at $N = 20$ and then falls back, oscillating non-monotonically. The multiple-shooting condition number saturates from $5341$ to $5608$ with error at machine precision, agreeing with QP-KKT and dynamic programming to $6.11\times10^{-16}$.
+\par}
+
+\end{document}

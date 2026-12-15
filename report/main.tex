@@ -1,0 +1,1537 @@
+% !TEX TS-program = xelatex
+% ======================================================================
+%  最优控制课程大作业 · 案例四
+%  四足机器人单腿落脚点规划：SLIP 周期轨道线性化、离散 LQR
+%  与非对称动态摩擦锥控制
+%  作者：刘清源（SA26010030） · 中国科学技术大学自动化系
+% ======================================================================
+\input{preamble.tex}
+\graphicspath{{../figures/}}
+\renewcommand{\qedsymbol}{证毕}
+\setcounter{tocdepth}{2}
+
+\begin{document}
+
+% ----------------------------------------------------------------------
+% 首页
+% ----------------------------------------------------------------------
+\thispagestyle{empty}
+\begin{center}
+\rule{\textwidth}{0.5pt}\\[12pt]
+{\LARGE\bfseries 四足机器人单腿落脚点规划：\\[6pt]
+SLIP 周期轨道线性化、离散 LQR 与非对称动态摩擦锥控制}\\[10pt]
+{\normalsize Footstep Placement for a Quadrupedal Leg: Periodic-Orbit Linearisation of SLIP,\\[1pt]
+Discrete-Time LQR and Asymmetric Dynamic Friction-Cone Control}\\[12pt]
+{\large 刘清源}\\[4pt]
+{\small 学号：SA26010030\qquad 中国科学技术大学自动化系}\\[3pt]
+{\small 2026 年 12 月 14 日}\\[10pt]
+\rule{\textwidth}{0.5pt}
+\end{center}
+
+\vspace{2mm}
+\noindent{\bfseries 摘\quad 要}\quad
+{\small 落脚点选择是足式机器人动态奔跑中代价最低、作用最直接的控制手段，然而在无驱点足的弹簧倒立摆（SLIP）混合动力学上，围绕周期轨道的离散 LQR 设计隐含若干尚未被充分刻画的结构性障碍。本文以四足机器人单腿 SLIP 为对象（$m = 10\,\mathrm{kg}$、$l_0 = 0.5\,\mathrm{m}$、$k = 4000\,\mathrm{N/m}$、$v_x^{*} = 2.0\,\mathrm{m/s}$），在 Apex-to-Apex Poincaré 映射上建立从精确线性化、离散 LQR 综合到摩擦约束与地形扰动处理的完整设计链。理论上，本文证明机械能守恒必然诱导一个位于单位圆上的不可控模态（$\lambda_1 = 1$，实测偏差 $4.00\times10^{-15}$），二维落脚点 LQR 因而不可镇定，而通用 DARE 求解器对此静默返回残差为 $1.005$ 的伪解；沿等能量流形的精确降维给出可控标量系统 $(a_P,b_P) = (1.8883,\,-6.1666)$。本文同时证明离地 Saltation 修正在 Apex 截面上被恒等零化，但修正本身为 $O(1)$ 量（$\|E_s-\Phi\|_F = 4.410$），在离地角灵敏度计算中省略它将产生 $21.37\%$ 的相对误差。方法上，本文提出两项设计：其一为非对称动态摩擦锥模型预测控制（ADFC-MPC），以完整 Saltation 梯度构造状态相关的双侧安全角约束，在大加速工况下消除四种基线均出现的离地蹬伸打滑，短预测时域下无违约吸引域拓宽 $51.7\%$，闭环代价由 $7.137$ 降至 $6.857$；其二为蹬伸刚度调制双输入 SLIP，其刚度通道沿能量法向的占比为 $95.89\%$，在 20 组随机起伏地形 Monte Carlo 试验中将成功率由 $90\%$ 提升至 $100\%$、高度 RMSE 降低 $52.16\%$。全部解析结论经手写推导与 93/93 项 SymPy 符号检验对齐，动态规划、极小值原理多重打靶与直接法 QP 三条路径的最优控制序列一致至 $6.11\times10^{-16}$。方法对照小案例给出连续增益零阶保持部署的失稳临界采样周期 $T_{s,\mathrm{crit}} = 0.05635\,\mathrm{s}$，并表明其稳定边界显著滞后于性能边界。\par}
+
+\vspace{2mm}
+\noindent{\small\textbf{关键词：}SLIP 模型；混合系统 Saltation 线性化；Poincaré 映射；离散时间 LQR；离散极小值原理；模型预测控制；摩擦锥约束；可控性 Gramian\par}
+
+\clearpage
+{\small\setlength{\parskip}{0pt}\linespread{1.05}\selectfont\tableofcontents}
+\clearpage
+
+% ======================================================================
+\section{引言}
+% ======================================================================
+
+\subsection{问题与动机}
+
+四足机器人在中高速奔跑时，其质心动力学可被压缩为一条等效弹簧腿携带一个点质量的弹簧倒立摆（spring-loaded inverted pendulum, SLIP）模型\cite{blickhan1989,geyer2006}。在点足无驱假设下，支撑相内地面反力的方向被腿轴锁定，机器人无法对质心施加任意方向的外力；每一步唯一可自由支配且几乎不耗能的控制量，是摆动腿在触地瞬间的着地角 $\alpha$，即相对落脚点 $l_0\sin\alpha$\cite{raibert1986}。因此，落脚点规划本质上是一个以 Apex-to-Apex Poincaré 映射为被控对象的离散时间最优控制问题\cite{tedrake}，恰好落在周期轨道线性化与离散 LQR 方法论的适用范围之内。
+
+将这一思路落实为可部署的控制器，需要先越过三个结构性障碍。第一，无耗散 SLIP 严格守恒机械能，以 $[y_{\mathrm{apex}},\,v_x]$ 为状态、着地角为输入的二维线性化必然包含一个不可控方向，直接求解 DARE 在数学上无解，而通用求解器未必报错。第二，SLIP 是含触地与离地两类事件的混合系统，其线性化需引入 Saltation 修正\cite{leine2004}；该修正何时可以省略、何时绝不可省略，需由证明而非经验回答。第三，摩擦锥要求整个支撑相内的切向与法向力之比受限，违约可能发生在离地瞬间而非触地瞬间，仅约束着地角的静态处理方式可能完全失效。以 Raibert 中性点\cite{raibert1986}或线性倒立摆\cite{kajita2001}为代表的经典简化模型回避了上述三点，其在真实非线性 SLIP 上的有效性因此缺乏保证。
+
+\subsection{相关工作}
+
+SLIP 模型由 Blickhan 从生物力学测量中提炼\cite{blickhan1989}，Seyfarth 等揭示了固定着地角下的被动自稳定区域\cite{seyfarth2002}，Geyer 等进一步说明柔顺腿可统一解释行走与奔跑的基本动力学\cite{geyer2006}。Raibert 的中性落脚点法则\cite{raibert1986}与 MIT Mini Cheetah 等动态四足平台\cite{katz2019}表明，步态层落脚点调节是实现稳健奔跑的核心环节。线性倒立摆模型\cite{kajita2001}以定高假设换取解析可处理性，是落脚点规划中最常用的简化模型，但它舍弃了弹簧压缩与腾空相。
+
+在混合系统线性化方面，Saltation 矩阵为跨越切换面的变分传播提供了一般框架\cite{leine2004}，Poincaré 映射线性化则是分析周期步态稳定性的标准工具\cite{tedrake}。在最优控制理论方面，离散 LQR 的 Riccati 递推、动态规划与极小值原理之间的联系已有系统论述\cite{anderson1990,bertsekas}，Kleinman 迭代给出了二次收敛的 Riccati 求解格式\cite{kleinman1968}，多重打靶与直接转录法则是处理长时域两点边值问题的成熟数值手段\cite{betts2010}。在约束处理方面，终端代价取 DARE 解时模型预测控制（MPC）与无限时域 LQR 一致的结论见于 Rawlings 等的专著\cite{rawlings2017}，约束 MPC 子问题可归结为凸二次规划并以 KKT 条件刻画最优性\cite{boyd2004}，加速一阶方法 FISTA\cite{beck2009}则为盒约束二次规划提供了轻量级求解器。上述工作分别处理了本文问题的若干侧面，但尚未将守恒律导致的不可控结构、Saltation 修正的适用边界与支撑相内摩擦违约的非对称性放在同一框架下统一处理。
+
+\subsection{主要贡献}
+
+本文的主要贡献概括为以下三项，各项均在后文给出符号证明与数值实证。
+
+\begin{enumerate}[leftmargin=2.2em,itemsep=2pt,topsep=2pt,label=\textbf{C\arabic*}]
+\item \textbf{守恒律不可控模态与 Saltation 双面性的理论澄清。} 证明无耗散 SLIP 的 Poincaré 线性化必含单位圆上的不可控模态，并给出沿等能量流形的精确一维降维（命题~\ref{prop:energy}）；证明离地 Saltation 修正在 Apex 截面上被恒等零化，同时量化其在离地角灵敏度中的不可省略性（命题~\ref{prop:salt}）。实证见表~\ref{tab:salt}、表~\ref{tab:uncontrollable}。
+\item \textbf{非对称动态摩擦锥 MPC（ADFC-MPC）。} 通过实测识别摩擦违约的双侧非对称机制，以完整 Saltation 梯度导出状态相关的双侧安全角线性约束，并以 DARE 解作终端代价构成滚动优化。实证见表~\ref{tab:five}、表~\ref{tab:roa} 与图~\ref{fig:f07}、图~\ref{fig:f08}。
+\item \textbf{蹬伸刚度调制双输入正交解耦地形镇定。} 引入支撑相刚度调制作为做功型第二输入，证明其打开能量方向且与着地角通道近似正交，从而镇定被动 SLIP 无法消除的地形扰动能量偏移。实证见表~\ref{tab:decouple}、表~\ref{tab:terrain} 与图~\ref{fig:f09}。
+\end{enumerate}
+
+\noindent 此外，本文完成了动态规划、极小值原理与直接法的三方一致性验证，定量刻画了采样时间对可控性 Gramian 条件数的 U 型影响，并以方法对照小案例比较连续增益离散部署与精确离散设计的差异。
+
+\subsection{全文组织}
+
+第~\ref{sec:theory}~节建立 SLIP 混合动力学模型，陈述四个核心命题并给出手写推导页与符号检验。第~\ref{sec:L1}~节完成标称周期轨道求解、Poincaré 线性化与三级求解验证（L1）。第~\ref{sec:selfcheck}~节逐项完成任务书规定的五项通用自检。第~\ref{sec:ts}~节分析采样时间对可控性、增益与可实现性的影响（L1 与 L3-1）。第~\ref{sec:L2}~节处理给定落脚时间的解析 LQR 与摩擦锥约束（L2）。第~\ref{sec:L3}~节讨论约束 LQR 与 MPC 的关系，并研究地形扰动下的主动能量调节（L3-2、L3-3）。第~\ref{sec:minicase}~节为方法对照小案例。第~\ref{sec:ai}~节记录 AI 使用与人工校验过程。第~\ref{sec:conclusion}~节总结全文并展望后续工作。
+
+% ======================================================================
+\section{核心理论分析与手写推导}
+\label{sec:theory}
+% ======================================================================
+
+本节先给出 SLIP 混合动力学与 Poincaré 映射的数学表述，随后陈述后文全部设计所依赖的四个命题。完整的逐步推导以手写形式给出（图~\ref{fig:hw1}--图~\ref{fig:hw7}），并由 SymPy 符号计算逐项复核（表~\ref{tab:symcheck}）。
+
+\subsection{SLIP 混合动力学与 Apex-to-Apex Poincaré 映射}
+
+取状态 $s = [x,\,y,\,v_x,\,v_y]^{\T}$，支撑相内足端固定于坐标原点，腿长 $l = \sqrt{x^2+y^2}$。腾空相动力学为 $\dot s = f_{\mathrm{fl}}(s) = [v_x,\,v_y,\,0,\,-g]^{\T}$，以最高点（$v_y = 0$）为 Poincaré 截面，截面状态记为 $z_k = [h_k,\,v_k]^{\T}$，其中 $h_k$ 与 $v_k$ 分别为最高点高度与水平速度，控制量为着地角 $u_k = \alpha_k$。摆动腿以角度 $\alpha$ 前伸，当质心高度降至 $l_0\cos\alpha$ 时触地，下落时间与支撑相初态为
+\begin{equation}
+\tau_1(h,\alpha) = \sqrt{\frac{2\,(h - l_0\cos\alpha)}{g}},\qquad
+s_0(z,\alpha) = \begin{bmatrix} -l_0\sin\alpha & l_0\cos\alpha & v & -g\,\tau_1(h,\alpha)\end{bmatrix}^{\T}.
+\label{eq:s0}
+\end{equation}
+支撑相中弹簧只能受压，弹力沿足端指向质心：
+\begin{equation}
+\dot s = f_{\mathrm{st}}(s) =
+\begin{bmatrix} v_x & v_y & \dfrac{(k+\Delta k)(l_0 - l)}{m\,l}\,x\,\mathbf{1}[l<l_0] & \dfrac{(k+\Delta k)(l_0-l)}{m\,l}\,y\,\mathbf{1}[l<l_0] - g\end{bmatrix}^{\T},
+\label{eq:stance}
+\end{equation}
+其中单边指示函数 $\mathbf{1}[l<l_0]$ 排除了腿伸长超过原长时的非物理拉力；$\Delta k$ 为第~\ref{sec:terrain}~节引入的蹬伸刚度调制，被动 SLIP 取 $\Delta k \equiv 0$。由 \eqref{eq:stance} 可得地面反力之比
+\begin{equation}
+\frac{|F_x|}{F_z} = \frac{|x|}{y} = |\tan\theta(t)|,
+\label{eq:friction}
+\end{equation}
+即瞬时摩擦需求恰为腿轴倾角 $\theta(t)$ 的正切，这一恒等式是第~\ref{sec:L2b}~节摩擦锥分析的出发点。离地切换面为 $g_{\mathrm{lo}}(s) = l - l_0 = 0$，横截性条件为 $\nabla g_{\mathrm{lo}}^{\T}f_{\mathrm{st}} = \dot l > 0$。离地后由能量守恒直接得到下一最高点，Poincaré 映射为
+\begin{equation}
+z_{k+1} = P(z_k,u_k) = z^{+}\!\big(\varphi_{\mathrm{st}}^{T_{\mathrm{st}}}(s_0(z_k,u_k))\big),\qquad
+z^{+}(s) = \Big[\,y + \frac{v_y^2}{2g},\ \ v_x\,\Big]^{\T},
+\label{eq:poincare}
+\end{equation}
+其中 $\varphi_{\mathrm{st}}^{t}$ 为支撑相流，支撑时长 $T_{\mathrm{st}}$ 由离地事件隐式确定。标称周期轨道是 $z^{*} = P(z^{*},u^{*})$ 的不动点。
+
+对 \eqref{eq:poincare} 在不动点处线性化需沿三段链式复合。由 \eqref{eq:s0} 记 $S_{0z} = \partial s_0/\partial z$、$S_{0u} = \partial s_0/\partial\alpha$（其中 $S_{0z}$ 的第 4 行第 1 列为下落时间变分 $-1/\tau_1$），$\Phi$ 为支撑相变分方程 $\dot\Phi = J_{\mathrm{st}}\Phi$、$\Phi(0) = I_4$ 在 $T_{\mathrm{st}}$ 时刻的解，$f_{\mathrm{lo}}$ 为离地时刻的向量场，$D = \partial z^{+}/\partial s$。从固定时长流映射过渡到落在离地面上的变分，需一次秩 1 的事件时间修正：
+\begin{equation}
+E_s = \Phi - f_{\mathrm{lo}}\,\frac{\nabla g_{\mathrm{lo}}^{\T}\Phi}{\nabla g_{\mathrm{lo}}^{\T}f_{\mathrm{lo}}},\qquad
+A_P = D\,E_s\,S_{0z},\qquad B_P = D\,E_s\,S_{0u}.
+\label{eq:APBP}
+\end{equation}
+Jacobian $J_{\mathrm{st}}$ 与 $S_{0z}$、$S_{0u}$ 的显式逐项求导见手写推导第 1--2 页（图~\ref{fig:hw1}--图~\ref{fig:hw2}）。
+
+\subsection{核心理论命题}
+
+\begin{proposition}[Saltation 修正的双面性]
+\label{prop:salt}
+在最高点截面上恒有 $D f_{\mathrm{lo}} \equiv 0$，因此 $D E_s \equiv D\Phi$，\eqref{eq:APBP} 中的 Apex 映射可不计事件时间修正。然而修正项 $E_s - \Phi$ 本身一般为 $O(1)$ 量；凡涉及四维离地状态的量（例如离地角 $\theta_{\mathrm{lo}}$ 的灵敏度），必须使用完整的 $E_s$。
+\end{proposition}
+
+\begin{proof}
+最高点不变量为 $\eta(s) = y + v_y^2/(2g)$ 与 $v_x$，$D$ 的两行恰为 $\nabla\eta^{\T}$ 与 $\nabla v_x^{\T}$。离地瞬间 $l = l_0$ 使弹力归零，故 $f_{\mathrm{lo}} = f_{\mathrm{fl}}$。沿腾空向量场的李导数满足 $\mathcal{L}_{f_{\mathrm{fl}}}\eta = v_y - v_y = 0$、$\mathcal{L}_{f_{\mathrm{fl}}}v_x = 0$，于是 $D f_{\mathrm{lo}} = 0$，代入 \eqref{eq:APBP} 即得 $DE_s = D\Phi$。离地角 $\theta_{\mathrm{lo}} = -\arctan(x/y)$ 不是腾空流的不变量，其梯度与 $f_{\mathrm{lo}}$ 的内积一般非零，秩 1 修正项因而保留。
+\end{proof}
+
+命题~\ref{prop:salt} 的物理含义是：最高点由 $v_y$ 过零定义，事件时刻沿轨道的微小平移不改变最高点本身，因此对 Apex 状态无一阶影响；但离地时刻的腿轴姿态直接随事件时刻移动。第~\ref{sec:lin}~节的数值结果表明，这一区别在离地角灵敏度上造成 $21.37\%$ 的相对误差。
+
+\begin{proposition}[守恒律诱导的单位圆不可控模态与等能量降维]
+\label{prop:energy}
+设 SLIP 无耗散，即 $E(P(z,u)) = E(z)$，$E(h,v) = mgh + \tfrac12 mv^2$。记能量梯度 $w_E^{\T} = [mg,\ mv_x^{*}]$，则
+\begin{equation}
+w_E^{\T}A_P = w_E^{\T},\qquad w_E^{\T}B_P = 0 .
+\label{eq:wEAB}
+\end{equation}
+因此 $\lambda_1 = 1$ 是 $A_P$ 的特征值且对应模态不可控；对任意反馈 $u = -Kz$，闭环恒保留特征值 1，$Q\succ0$ 时 DARE 不存在镇定解。进一步，等能量切向量 $p_{\mathrm{tan}} = [-v_x^{*}/g,\ 1]^{\T}$ 是 $A_P$ 的右特征向量，沿该方向约化得到
+\begin{equation}
+\delta v_{k+1} = a_P\,\delta v_k + b_P\,\delta\alpha_k,\qquad a_P = \operatorname{tr}A_P - 1 = \det A_P,\quad b_P = [B_P]_2 ,
+\label{eq:1dslip}
+\end{equation}
+且当 $b_P \neq 0$ 时该一维系统完全可控。
+\end{proposition}
+
+\begin{proof}
+对 $E(P(z,u)) = E(z)$ 在 $(z^{*},u^{*})$ 处求全微分，得 $\nabla E^{\T}(A_P\delta z + B_P\delta u) = \nabla E^{\T}\delta z$ 对任意 $(\delta z,\delta u)$ 成立，分别令 $\delta u = 0$ 与 $\delta z = 0$ 即得 \eqref{eq:wEAB}。闭环情形有 $w_E^{\T}(A_P - B_PK) = w_E^{\T} - (w_E^{\T}B_P)K = w_E^{\T}$。由 PBH 判据，$w_E^{\T}[\,A_P - I,\ B_P\,] = 0$ 蕴含 $\rank[\,A_P - I,\ B_P\,] < 2$。$A_P$ 的另一特征值为 $\operatorname{tr}A_P - 1$，二者之积为 $\det A_P$，故 $a_P = \operatorname{tr}A_P - 1 = \det A_P$；其右特征向量与 $w_E$ 正交，即为 $p_{\mathrm{tan}}$。
+\end{proof}
+
+\begin{remark}[SLIP-LIP 精确离散化、相对落脚点解耦与 Raibert 中性点]
+\label{rem:lip}
+在定高 $z_0$ 的线性倒立摆近似\cite{kajita2001}下，状态 $[x_{\mathrm{com}} - x_{\mathrm{cop}},\ v]^{\T}$ 的连续模型与零阶保持离散化为
+\begin{equation}
+A_c = \begin{bmatrix}0&1\\ \omega^2&0\end{bmatrix},\ \
+B_c = \begin{bmatrix}0\\ -\omega^2\end{bmatrix},\ \
+A_d(T_s) = \begin{bmatrix}\cosh\omega T_s & \omega^{-1}\sinh\omega T_s\\ \omega\sinh\omega T_s & \cosh\omega T_s\end{bmatrix},\ \
+B_d(T_s) = \begin{bmatrix}1-\cosh\omega T_s\\ -\omega\sinh\omega T_s\end{bmatrix},
+\label{eq:AdBd}
+\end{equation}
+其中 $\omega = \sqrt{g/z_0}$。若将控制量取为随体相对落脚点 $u_k = p_{f,k} - x_k$，速度行中的位置耦合项被精确抵消：
+\begin{equation}
+v_{k+1} = \cosh(\omega T_s)\,v_k - \omega\sinh(\omega T_s)\,u_k ,
+\label{eq:vdecouple}
+\end{equation}
+该式是坐标选择导致的恒等式而非近似。令 $v_{k+1} = v_k = v_{*}$ 得周期中立落脚点及其展开
+\begin{equation}
+u^{*}(T_s) = \frac{v_{*}}{\omega}\tanh\frac{\omega T_s}{2} = \frac{v_{*}T_s}{2} - \frac{v_{*}\omega^2T_s^3}{24} + \frac{v_{*}\omega^4T_s^5}{240} + O(T_s^{7}),
+\label{eq:ustar}
+\end{equation}
+其一阶项恰为 Raibert 中性落脚点 $\tfrac12 v_{*}T_s$\cite{raibert1986}，偶数阶项全部为零。在标称支撑时长 $T_s = 0.1647\,\mathrm{s}$ 下，精确值 $u^{*}/v_{*} = 0.07828\,\mathrm{s}$ 与 Raibert 近似 $0.08233\,\mathrm{s}$ 相差 $5.18\%$。
+\end{remark}
+
+\begin{proposition}[标量 DARE 的闭式解与极端退化极限]
+\label{prop:dare}
+对标量系统 $x_{k+1} = a x_k + b u_k$（$b\neq0$）与代价 $\tfrac12\sum_k(q x_k^2 + r u_k^2)$（$q,r>0$），DARE
+\begin{equation}
+p = q + a^2 p - \frac{a^2b^2p^2}{r + b^2p}
+\label{eq:dare1d}
+\end{equation}
+有且仅有一个正根
+\begin{equation}
+p^{*} = \frac{(a^2-1)r + qb^2 + \sqrt{\left[(a^2-1)r+qb^2\right]^2 + 4b^2qr}}{2b^2},\qquad
+K^{*} = \frac{ab\,p^{*}}{r + b^2p^{*}},\qquad
+\lambda_{\mathrm{cl}} = \frac{a\,r}{r + b^2p^{*}},
+\label{eq:pstar}
+\end{equation}
+且 $1 - \lambda_{\mathrm{cl}}^2 = (q + rK^{*2})/p^{*} > 0$，闭环必稳。当 $r\to0^{+}$ 时，$p^{*}\to q$、$K^{*}\to a/b$、$\lambda_{\mathrm{cl}}\to0$（死拍）；当 $r\to+\infty$ 时，
+\begin{equation}
+\lim_{r\to\infty}\lambda_{\mathrm{cl}} =
+\begin{cases}
+a, & |a|<1\ \ (K^{*}\to0),\\
+1/a, & |a|>1\ \ (K^{*}\to(a^2-1)/(ab)\neq0).
+\end{cases}
+\label{eq:liminf}
+\end{equation}
+\end{proposition}
+
+\begin{proof}
+\eqref{eq:dare1d} 两端乘以 $r + b^2p > 0$ 得二次方程 $b^2p^2 - [(a^2-1)r + qb^2]p - qr = 0$。由 Vieta 定理，两根之积 $-qr/b^2 < 0$，故恰有一个正根。闭环稳定性由 Joseph 形式 $p^{*} = q + rK^{*2} + \lambda_{\mathrm{cl}}^2p^{*}$ 直接得到。$r\to0^{+}$ 时二次方程退化为 $b^2p(p - q) = 0$；$r\to\infty$ 时，若 $|a|>1$ 则 $p^{*}\sim(a^2-1)r/b^2$，代入 $\lambda_{\mathrm{cl}}$ 得 $1/a$，若 $|a|<1$ 则 $p^{*}$ 有界，$\lambda_{\mathrm{cl}}\to a$。
+\end{proof}
+
+极限 \eqref{eq:liminf} 表明，即使控制代价趋于无穷，最优控制器也必须恰好把不稳定极点 $a$ 反射到 $1/a$，而不能放任开环。对 SLIP-LIP 而言 $a = \cosh(\omega T_s) > 1$ 恒成立，故始终处于不稳定分支。
+
+\begin{proposition}[离散极小值原理与反向 Riccati 递推的等价性]
+\label{prop:pmp}
+对 $x_{k+1} = Ax_k + Bu_k$、$x_0$ 给定、终端自由的有限时域问题 $J = \tfrac12x_N^{\T}P_Nx_N + \tfrac12\sum_{k=0}^{N-1}(x_k^{\T}Qx_k + u_k^{\T}Ru_k)$（$Q,P_N\succeq0$，$R\succ0$），定义离散 Hamilton 函数
+\begin{equation}
+H_k = \tfrac12\left(x_k^{\T}Qx_k + u_k^{\T}Ru_k\right) + \lambda_{k+1}^{\T}\left(Ax_k + Bu_k\right),
+\label{eq:Hk}
+\end{equation}
+则离散极小值原理的必要条件为
+\begin{align}
+x_{k+1} &= \partial H_k/\partial\lambda_{k+1} = Ax_k + Bu_k, \label{eq:pmp1}\\
+\lambda_k &= \partial H_k/\partial x_k = Qx_k + A^{\T}\lambda_{k+1}, \label{eq:pmp2}\\
+0 &= \partial H_k/\partial u_k = Ru_k + B^{\T}\lambda_{k+1}, \label{eq:pmp3}\\
+\lambda_N &= P_Nx_N . \label{eq:pmp4}
+\end{align}
+在线性协态假设 $\lambda_k = P_kx_k$ 下，上述条件与反向 Riccati 递推
+\begin{equation}
+P_k = Q + A^{\T}P_{k+1}A - A^{\T}P_{k+1}B\left(R + B^{\T}P_{k+1}B\right)^{-1}B^{\T}P_{k+1}A,\qquad
+u_k = -\left(R + B^{\T}P_{k+1}B\right)^{-1}B^{\T}P_{k+1}A\,x_k
+\label{eq:riccati}
+\end{equation}
+精确等价，横截条件 \eqref{eq:pmp4} 给出递推初值。由于 $\partial^2H_k/\partial u_k^2 = R\succ0$，上述必要条件在本凸二次问题中同时充分。
+\end{proposition}
+
+\begin{proof}
+将 $\lambda_{k+1} = P_{k+1}x_{k+1}$ 与 \eqref{eq:pmp1} 代入 \eqref{eq:pmp3} 解出 $u_k$，即得 \eqref{eq:riccati} 中的反馈律；再代入 \eqref{eq:pmp2}，$\lambda_k$ 恰为 $x_k$ 的线性函数，其系数即 \eqref{eq:riccati} 中的 $P_k$，线性协态假设自洽。$n = m = 1$ 时 \eqref{eq:riccati} 退化为 \eqref{eq:dare1d} 的不动点形式。
+\end{proof}
+
+当 $P_N$ 取 DARE 的解时，\eqref{eq:riccati} 处于不动点，$P_k$ 对任意 $k$ 保持不变。这一事实是第~\ref{sec:equiv}~节 MPC 与 LQR 等价性的理论依据。
+
+\subsection{符号检验与三重对齐}
+
+全部解析推导均以 SymPy 1.14.0 逐项重做并以断言式检验证真：7 个模块共 79 条公式、93 项检验全部通过。表~\ref{tab:symcheck} 列出各模块与手写推导页、正文命题及数值实证的对应关系，三者构成手写解析、符号计算与数值实测的三重对齐。
+
+\begin{table}[htbp]
+\centering
+\caption{SymPy 符号检验汇总（93/93 项通过）及其与手写推导、数值实证的三重对齐}
+\label{tab:symcheck}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}clcccl@{}}
+\toprule
+\textbf{模块} & \textbf{符号推导内容} & \textbf{公式} & \textbf{检验} & \textbf{手写页 / 命题} & \textbf{数值对齐证据}\\
+\midrule
+1 & 支撑相 Jacobian、触地初态变分、离地 Saltation & 20 & 15 & 第 1--2 页 / 命题~\ref{prop:salt} & 变分与差分偏差 $2.97\times10^{-9}$\\
+2 & SLIP-LIP 矩阵指数 $A_d(T_s)$、$B_d(T_s)$ & 8 & 11 & 第 4 页 / 注记~\ref{rem:lip} & 与 \texttt{expm} 偏差 $2.22\times10^{-16}$\\
+3 & 相对落脚点精确解耦与 Raibert 中性点 & 9 & 10 & 第 4 页 / 注记~\ref{rem:lip} & 四路解析残差 $\le8.88\times10^{-15}$\\
+4 & 标量 DARE 唯一正根、增益与闭环极点 & 9 & 17 & 第 5 页 / 命题~\ref{prop:dare} & 四路 DARE 一致至 $1.78\times10^{-15}$\\
+5 & $r\to0^{+}$ 与 $r\to\infty$ 的退化极限 & 12 & 15 & 第 5 页 / 命题~\ref{prop:dare} & 极限误差 $\le 2.02\times10^{-5}$\\
+6 & 两步可控性矩阵与 Gramian 的 $T_s\to0^{+}$ 领头阶 & 11 & 13 & 第 4 页 / 第~\ref{sec:ts}~节 & Gramian 条件数 U 型曲线\\
+7 & 离散极小值原理与反向 Riccati 递推等价 & 10 & 12 & 第 6 页 / 命题~\ref{prop:pmp} & 三路径一致至 $6.11\times10^{-16}$\\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{合计}} & \textbf{79} & \textbf{93} & & \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsection{手写推导}
+
+图~\ref{fig:hw1}--图~\ref{fig:hw7} 给出全文全部核心命题与设计公式的 7 页逐步手写推导。第 1 页由支撑相牛顿方程与保守势能出发，逐项链式求导得到对称弹性刚度块 $M_{\mathrm{st}}$ 与连续变分方程；第 2 页完成触地初态偏导 $S_{0z}$、$S_{0u}$、离地切换面全微分 Saltation 矩阵 $E_s$ 及 $Df_{\mathrm{lo}}\equiv0$ 的零化证明；第 3 页由机械能守恒律证明单位圆不可控模态 $\lambda_1=1$、PBH 不可镇定性与等能量切空间一维精确降维；第 4 页按幂级数手算 SLIP-LIP 矩阵指数与 ZOH 积分，推导随体相对落脚点解耦、Raibert 中性点三阶泰勒展开及两步可控性 Gramian 的 $T_s\to0^{+}$ 领头阶；第 5 页将标量 DARE 化为一元二次方程并证明唯一正根，进一步按 $r\to0^{+}$ 与 $r\to+\infty$（区分 $|a|>1$ 与 $|a|<1$）泰勒展开推出双分支退化极限；第 6 页经拉格朗日乘子与离散分部求和手推离散极小值原理（DPMP）一阶必要条件、扫描法反向 Riccati 等价性以及辛打靶病态崩溃机理；第 7 页完成 ADFC-MPC 非对称动态离地摩擦锥的 Saltation 链式推导、蹬伸相主动刚度调制的能量法向分解以及 CARE 增益零阶保持部署的负实轴翻转失稳分析。
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.96\textwidth,height=0.91\textheight,keepaspectratio]{handwritten_derivation_p1.jpg}
+\caption{SLIP 支撑相动力学、保守势能结构与连续雅可比矩阵 $M_{\mathrm{st}}$ 逐项链式求导（第 1/7 页，对应表~\ref{tab:symcheck} 模块 1）}
+\label{fig:hw1}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.96\textwidth,height=0.91\textheight,keepaspectratio]{handwritten_derivation_p2.jpg}
+\caption{触地初态偏导 $S_{0z}$、$S_{0u}$、离地切换面全微分 Saltation 矩阵 $E_s$ 与 $Df_{\mathrm{lo}}\equiv0$ 零化证明（第 2/7 页，对应命题~\ref{prop:salt}）}
+\label{fig:hw2}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.96\textwidth,height=0.91\textheight,keepaspectratio]{handwritten_derivation_p3.jpg}
+\caption{机械能守恒诱导的单位圆不可控模态 $\lambda_1=1$、PBH 判据与等能量一维精确降维（第 3/7 页，对应命题~\ref{prop:energy}）}
+\label{fig:hw3}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.96\textwidth,height=0.91\textheight,keepaspectratio]{handwritten_derivation_p4.jpg}
+\caption{SLIP-LIP 矩阵指数幂级数手算、相对落脚点精确解耦、Raibert 三阶泰勒展开与两步 Gramian 的 $T_s\to0^{+}$ 领头阶（第 4/7 页，对应注记~\ref{rem:lip}、表~\ref{tab:symcheck} 模块 2、3、6）}
+\label{fig:hw4}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.96\textwidth,height=0.91\textheight,keepaspectratio]{handwritten_derivation_p5.jpg}
+\caption{一维标量 DARE 闭式解、韦达定理唯一正根证明与 $r\to0^{+}$、$r\to+\infty$ 双分支泰勒退化极限（第 5/7 页，对应命题~\ref{prop:dare}、表~\ref{tab:symcheck} 模块 4--5）}
+\label{fig:hw5}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.96\textwidth,height=0.91\textheight,keepaspectratio]{handwritten_derivation_p6.jpg}
+\caption{离散极小值原理分部求和变分推导、扫描法证明反向 Riccati 等价性与辛打靶对偶模态病态性（第 6/7 页，对应命题~\ref{prop:pmp}、表~\ref{tab:symcheck} 模块 7）}
+\label{fig:hw6}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.96\textwidth,height=0.91\textheight,keepaspectratio]{handwritten_derivation_p7.jpg}
+\caption{ADFC-MPC 离地摩擦锥 Saltation 链式推导、蹬伸相主动刚度调制法向可控性分解与 CARE/ZOH 负实轴翻转失稳分析（第 7/7 页，对应式~\eqref{eq:amin}、第~\ref{sec:terrain}~节与第~\ref{sec:minicase}~节）}
+\label{fig:hw7}
+\end{figure}
+\clearpage
+
+% ======================================================================
+\section{标称周期轨道、Poincaré 线性化与三级求解验证}
+\label{sec:L1}
+% ======================================================================
+
+\subsection{物理参数与标称周期轨道}
+
+表~\ref{tab:params} 给出全部物理参数。两个无量纲数刻画了 SLIP 的运动学相似性：相对腿刚度 $\tilde k = kl_0/(mg) = 20.39$ 落在动态奔跑者的典型区间 $10\sim30$ 内，Froude 数 $\mathrm{Fr} = (v_x^{*})^2/(gl_0) = 0.8155 > 0.5$ 表明工作点位于奔跑区。单腿等效质量 $10\,\mathrm{kg}$ 对应对角小跑时整机约 $20\,\mathrm{kg}$ 的中小型四足平台，与 Mini Cheetah\cite{katz2019}处于同一量级；由于相似性由无量纲数决定，本文结论可经相似变换迁移到其他机型。
+
+\begin{table}[htbp]
+\centering
+\caption{SLIP 物理参数、派生量与无量纲数}
+\label{tab:params}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lll@{\qquad}lll@{}}
+\toprule
+\textbf{符号} & \textbf{含义} & \textbf{数值} & \textbf{符号} & \textbf{含义} & \textbf{数值}\\
+\midrule
+$m$ & 单腿等效质量 & $10.0\,\mathrm{kg}$ & $\omega_0 = \sqrt{k/m}$ & 腿轴向固有频率 & $20.00\,\mathrm{rad/s}$\\
+$g$ & 重力加速度 & $9.81\,\mathrm{m/s^2}$ & $\tilde k = kl_0/(mg)$ & 相对腿刚度 & $20.39$\\
+$l_0$ & 腿原长 & $0.5\,\mathrm{m}$ & $\mathrm{Fr} = v_x^{*2}/(gl_0)$ & Froude 数 & $0.8155$\\
+$k$ & 腿刚度 & $4000\,\mathrm{N/m}$ & $z_0$ & LIP 等效质心高度 & $0.4232\,\mathrm{m}$\\
+$y^{*}_{\mathrm{apex}}$ & 标称最高点高度 & $0.58\,\mathrm{m}$ & $\omega = \sqrt{g/z_0}$ & LIP 特征频率 & $4.815\,\mathrm{rad/s}$\\
+$v_x^{*}$ & 标称水平速度 & $2.0\,\mathrm{m/s}$ & $\Delta t$ & 积分步长 & $2\times10^{-4}\,\mathrm{s}$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+无耗散 SLIP 的周期轨道必须以一维打靶求解。由命题~\ref{prop:energy}，一旦 $v_{k+1} = v_k$，守恒律自动保证 $h_{k+1} = h_k$，两个周期条件只提供一个独立方程；若以 $(h^{*},\alpha^{*})$ 为未知量做二维打靶，其 Jacobian 恒为秩 1，Newton 法必然失败。本文同时固定 $(y^{*}_{\mathrm{apex}},v_x^{*})$，以 Brent 法在 $[5^\circ,40^\circ]$ 上求解 $P_v(z^{*},\alpha^{*}) = v_x^{*}$，6 次迭代即收敛，并以 $P_h$ 的残差作为守恒律的独立校验。表~\ref{tab:orbit} 汇总求解结果。
+
+\begin{table}[htbp]
+\centering
+\caption{标称周期轨道、周期性残差与跨求解器验证}
+\label{tab:orbit}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}ll@{\qquad}ll@{}}
+\toprule
+\textbf{量} & \textbf{数值} & \textbf{量} & \textbf{数值}\\
+\midrule
+着地角 $\alpha^{*}$ & $0.3110\,\mathrm{rad} = 17.82^\circ$ & $P_h(z^{*},\alpha^{*}) - y^{*}_{\mathrm{apex}}$ & $-6.66\times10^{-16}$\\
+离地角 $\theta_{\mathrm{lo}}$ & $-17.82^\circ$ & $P_v(z^{*},\alpha^{*}) - v_x^{*}$ & $-4.84\times10^{-14}$\\
+支撑 / 单段腾空时长 & $0.1647\,\mathrm{s}$ / $0.1456\,\mathrm{s}$ & $\theta_{\mathrm{lo}} + \alpha^{*}$ & $1.42\times10^{-14}$\\
+步态周期 $T_{\mathrm{step}}$ / 步长 & $0.4559\,\mathrm{s}$ / $0.9117\,\mathrm{m}$ & $\det\Phi - 1$（Liouville） & $-4.84\times10^{-14}$\\
+占空比 $\beta$ & $0.3612$ & 前后腾空时长差 & $-2.00\times10^{-15}$\\
+最大压缩 $l_{\min}$ / 压缩率 & $0.3911\,\mathrm{m}$ / $21.77\%$ & $\alpha^{*}$：RK4 对比 DOP853 & $9.91\times10^{-13}$\\
+峰值法向力 $F_{z,\max}$ & $435.4\,\mathrm{N}$（$4.439$ 倍体重） & 事件类量跨求解器偏差 & $3.65\times10^{-12}$\\
+最小法向力 $F_{z,\min}$ & $2.11\times10^{-13}\,\mathrm{N}$ & 能量相对误差（RK4 / DOP853） & $-1.33\times10^{-14}$ / $-1.29\times10^{-12}$\\
+摩擦需求 $\bar\mu_{\mathrm{req}}$ & $0.3214 = \tan\alpha^{*}$ & 逐点能量残差上界（RK4） & $2.10\times10^{-13}$\\
+\midrule
+\multicolumn{4}{@{}p{0.97\textwidth}}{物理合理性判据 8/8 通过：$F_{z,\min}\ge0$；$y_{\min}>0$；$l_{\min}>0.5\,l_0$；压缩率 $<30\%$；$\bar\mu_{\mathrm{req}}<0.8$；占空比 $<1$；$v_x^{+}>0$；$|\Delta E/E|<10^{-10}$。}\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.96\textwidth]{fig01_slip_schematic_and_orbit.png}
+\caption{SLIP 混合系统示意与标称周期轨道（2$\times$2 组合图）。(a) 腾空—着地—支撑—离地单步循环示意，标出着地角 $\alpha_{\mathrm{td}} = 17.82^\circ$、离地角 $\theta_{\mathrm{lo}} = -17.82^\circ$、最大压缩 $l_{\min} = 0.3911\,\mathrm{m}$ 与 Poincaré 截面 $\Sigma_{\mathrm{apex}}$；(b) 质心轨迹 $(x,y)$ 与支撑相腿长 $l(t)$（右轴）；(c) 支撑相地面反力 $F_z(t)$、$F_x(t)$（左轴）与瞬时摩擦比 $|F_x/F_z|$（右轴，峰值 $0.3214 = \tan\alpha^{*}$）；(d) 全周期机械能相对误差（手写 RK4 $1.33\times10^{-14}$，SciPy DOP853 $1.29\times10^{-12}$）。}
+\label{fig:f01}
+\end{figure}
+
+图~\ref{fig:f01} 验证了标称轨道在物理上可行且数值上可信。面板 (b) 中质心轨迹关于支撑相中点严格镜像对称，腿长 $l(t)$ 呈单峰压缩—回弹，$21.77\%$ 的压缩率使弹簧工作在线性区。面板 (c) 中 $F_z$ 在两端精确归零，印证了单边弹簧条件的正确实现；同时，瞬时摩擦比在触地与离地两端同时取得峰值、在支撑中段趋近于零，说明摩擦锥的临界时刻恰为两个事件瞬间，这直接构成第~\ref{sec:L2b}~节必须施加双侧约束的动机。面板 (d) 表明手写 RK4 配合二分事件定位的能量残差全程稳定在 $10^{-14}$ 量级，且无系统性漂移。
+
+\subsection{Saltation 线性化与不可控模态的数值确认}
+\label{sec:lin}
+
+按 \eqref{eq:APBP} 积分变分方程得到
+\begin{equation}
+A_P = \begin{bmatrix} 1.125 & -0.1557\\ -0.6115 & 1.764\end{bmatrix},\qquad
+B_P = \begin{bmatrix} 1.257\\ -6.167\end{bmatrix},
+\label{eq:APBPnum}
+\end{equation}
+与中心差分（$\epsilon = 10^{-6}$）的偏差为 $\|A_P - A_P^{\mathrm{fd}}\|_F = 2.97\times10^{-9}$、$\|B_P - B_P^{\mathrm{fd}}\|_F = 3.86\times10^{-9}$，与差分格式的理论精度相符。由 \eqref{eq:APBPnum} 得 $\operatorname{tr}A_P - \det A_P = 1.000$，印证 $\operatorname{spec}A_P = \{1,\,a_P\}$，其中 $a_P = 1.8883$、$b_P = -6.1666$。以 $p_{\mathrm{tan}}$ 共线性、非单位特征值与 $\operatorname{tr}A_P - 1$ 三条途径计算 $a_P$，共线性残差为 $6.81\times10^{-14}$，与非单位特征值之差为 $4.69\times10^{-14}$。
+
+表~\ref{tab:salt} 定量呈现命题~\ref{prop:salt} 的双面性。在 Apex 映射上，省略离地修正带来的差异处于机器精度；在离地角灵敏度上，省略修正则产生 $0.1529$ 的绝对偏差，相对误差达 $21.37\%$。触地侧的下落时间变分 $-1/\tau_1 = -6.868$ 同样不可省略，否则 $A_P$ 的第一列整体归零，造成 $1.280$ 的 $O(1)$ 误差。
+
+\begin{table}[htbp]
+\centering
+\caption{Saltation 修正的双面性：Apex 映射上的恒等零化与离地角灵敏度上的不可省略性}
+\label{tab:salt}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccc@{}}
+\toprule
+\textbf{量} & \textbf{完整 $E_s$} & \textbf{省略修正（用 $\Phi$）} & \textbf{中心差分基准} & \textbf{省略修正的偏差}\\
+\midrule
+$\partial\theta_{\mathrm{lo}}/\partial y_{\mathrm{apex}}$ & $0.2864$ & $0.2630$ & $0.2864$ & $0.02347$\\
+$\partial\theta_{\mathrm{lo}}/\partial v_x$ & $-0.3577$ & $-0.4341$ & $-0.3577$ & $0.07642$\\
+$\partial\theta_{\mathrm{lo}}/\partial\alpha$ & $1.888$ & $2.041$ & $1.888$ & $0.1529$（$21.37\%$）\\
+与差分基准的最大偏差 & $1.55\times10^{-9}$ & $0.1529$ & -- & --\\
+\midrule
+\multicolumn{5}{@{}p{0.97\textwidth}}{Apex 截面：$\|Df_{\mathrm{lo}}\| = 2.98\times10^{-14}$，$\|A_P - A_P^{\mathrm{no\text{-}salt}}\| = 8.16\times10^{-16}$，$\|B_P - B_P^{\mathrm{no\text{-}salt}}\| = 1.11\times10^{-15}$；而修正矩阵本身 $\|E_s - \Phi\|_F = 4.410$。}\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+命题~\ref{prop:energy} 的全部断言均得到数值确认（表~\ref{tab:uncontrollable}）。值得警惕的是，以 $(A_P,B_P,Q = I_2,R = 1)$ 直接调用 \texttt{scipy.linalg.solve\_discrete\_are} 时，函数并不抛出异常，而是返回一个 $\|P\|_F = 1.41\times10^{8}$ 的矩阵；独立计算的 DARE 残差为 $1.005$，诱导的闭环谱半径为 $1 - 2.73\times10^{-14}$，能量方向的不可控模态原样保留。该结果说明，对工具箱输出附加独立的残差证书是必要的工程规范。
+
+\begin{table}[htbp]
+\centering
+\caption{二维落脚点 LQR 的不可控性证据与通用求解器伪解的证伪}
+\label{tab:uncontrollable}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcl@{}}
+\toprule
+\textbf{检验项} & \textbf{实测值} & \textbf{理论预期}\\
+\midrule
+$\operatorname{spec}A_P$ & $\{1.000,\ 1.888\}$，$|\lambda_1 - 1| = 4.00\times10^{-15}$ & $\{1,\ a_P\}$\\
+$\|w_E^{\T}A_P - w_E^{\T}\|$ / $|w_E^{\T}B_P|$ & $7.54\times10^{-12}$ / $1.37\times10^{-11}$ & 均为 $0$\\
+$[B_P,\ A_PB_P]$ 的奇异值 & $13.45$，$1.37\times10^{-13}$ & 秩为 1\\
+\midrule
+通用 DARE 求解器返回的 $\|P\|_F$ / $\cond(P)$ & $1.41\times10^{8}$ / $1.30\times10^{8}$ & 数值发散\\
+独立计算的 DARE 残差 & $1.005$ & 应为 $0$\\
+闭环特征值 & $\{1 - 2.73\times10^{-14},\ 0.04283\}$ & 不可控模态未被镇定\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+被动稳定性扫描进一步说明了主动落脚点控制的必要性。在 $(k,v_x^{*})$ 平面上 $6\times8 = 48$ 个格点全部求得周期轨道，其中仅 10 个满足被动自稳定条件 $|a_P|<1$。这些格点集中于大着地角、高速区域，其平均摩擦需求为 $0.6357$（最大 $1.018$），比被动不稳定格点的均值 $0.4029$ 高出 $57.8\%$，已超出常见路面的可用摩擦系数。换言之，被动自稳定以高摩擦需求为代价；在低摩擦需求的标称工作点（$\bar\mu_{\mathrm{req}} = 0.3214$）上以一维反馈镇定 $a_P = 1.8883$ 的不稳定模态，是更可行的工程选择。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.96\textwidth]{fig02_linearization_and_passive_stability.png}
+\caption{线性化精度、Saltation 机理与被动稳定性相图（1$\times$3 组合图）。(a) 线性化误差对数柱状图：完整 Saltation 变分对比中心差分（$2.97\times10^{-9}$），离地角灵敏度用完整 $E_s$（$1.55\times10^{-9}$）对比用 $\Phi$（$0.1529$，相对 $21.37\%$），省略触地事件项（$1.280$）与二维 DARE 伪解残差（$1.005$）；(b) $(k,v_x^{*})$ 平面 48 格点被动稳定性相图 $|a_P|$（对数色标），叠加 $|a_P| = 1$ 稳定边界与 $\mu_{\mathrm{req}}$ 等值线；(c) 刚度 $k$ 扫描下真实 SLIP 降维特征值 $a_P(k)$ 与 SLIP-LIP 近似 $\cosh(\omega T_{\mathrm{st}})$ 及二者的相对偏差（右轴）。}
+\label{fig:f02}
+\end{figure}
+
+图~\ref{fig:f02} 从三个角度支撑上述结论。面板 (a) 将精确线性化与各类省略处理并置：前者误差处于 $10^{-9}$ 量级，后者均跃升至 $O(0.1)$ 至 $O(1)$。面板 (b) 显示 $|a_P|$ 沿增大刚度与提高速度两个方向单调下降（由 $3.646$ 降至 $0.541$），而 $\mu_{\mathrm{req}}$ 沿速度方向急剧上升，被动自稳定区与低摩擦可行区（$\mu_{\mathrm{req}}<0.45$）几乎不相交。面板 (c) 表明在标称刚度处 SLIP-LIP 近似值 $1.331$ 比真实值 $1.888$ 低 $41.9\%$（以近似值为基准），刚度增至 $20\,\mathrm{kN/m}$ 时仍残留约 $17\%$ 的偏差，弹簧压缩与竖直运动的影响不可忽略。
+
+\subsection{三级 DARE 求解对照}
+
+任务书要求的三级实现在同一问题上并行完成：标量情形的闭式解 \eqref{eq:pstar}（符号层）、手写值迭代与 Kleinman--Newton 迭代\cite{kleinman1968}（自编数值层）以及基于 Schur 分解的 \texttt{solve\_discrete\_are}（工具箱层）。对象为一维约化 SLIP（$q = 10$、$r = 1$）与二维 SLIP-LIP（$Q = \diag(10,2)$、$R = 1$、$T_s = T_{\mathrm{st}}$），结果见表~\ref{tab:dare}。
+
+\begin{table}[htbp]
+\centering
+\caption{三级 DARE 求解对照}
+\label{tab:dare}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llcccc@{}}
+\toprule
+\textbf{对象} & \textbf{求解器} & \textbf{迭代次数} & \textbf{耗时 / ms} & \textbf{DARE 残差} & \textbf{收敛阶}\\
+\midrule
+\multirow{4}{*}{一维约化 SLIP} & 闭式解析解 & 0 & $0.00617$ & $0$ & 直接\\
+ & 手写值迭代 & 4 & $0.04750$ & $1.78\times10^{-15}$ & 线性\\
+ & 手写 Kleinman--Newton & 2 & $0.1060$ & $0$ & 二次\\
+ & SciPy & -- & $0.2858$ & $1.78\times10^{-15}$ & 直接\\
+\midrule
+\multirow{3}{*}{二维 SLIP-LIP} & 手写值迭代 & 47 & $0.3699$ & $7.21\times10^{-14}$ & 线性\\
+ & 手写 Kleinman--Newton & 6 & $0.2108$ & $2.93\times10^{-14}$ & 二次\\
+ & SciPy & -- & $0.1890$ & $1.46\times10^{-14}$ & 直接\\
+\midrule
+\multicolumn{6}{@{}p{0.97\textwidth}}{一维：四路两两最大偏差 $1.78\times10^{-15}$，$p^{*} = 10.09$，$K^{*} = -0.3054\,\mathrm{rad/(m/s)}$，$\lambda_{\mathrm{cl}} = 0.004907$。二维：三路两两最大偏差 $1.71\times10^{-13}$，$K = [-1.449,\ -0.3455]$，$\rho(A_{\mathrm{cl}}) = 0.6944$。}\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+残差历史定量确认了两种迭代的收敛阶。二维值迭代后段相邻残差之比稳定在 $0.4823$，与理论收敛率 $\rho(A_{\mathrm{cl}})^2 = 0.4823$ 吻合；Kleinman--Newton 的残差序列为 $75.31\to8.053\to0.5513\to4.38\times10^{-3}\to2.91\times10^{-7}\to2.93\times10^{-14}$，后三步有效位数依次约为 $2.4$、$6.5$、$13.5$，呈典型的二次收敛。一维闭式解以 $6.17\,\mu\mathrm{s}$ 给出精确解，比工具箱快约 46 倍。
+
+\subsection{理论—数值双轨验证与辛打靶崩溃机理}
+\label{sec:dual}
+
+依据命题~\ref{prop:pmp}，本文以五条路径求解同一有限时域问题（二维 SLIP-LIP，$N = 15$，$x_0 = [0.05,\ 0.5]^{\T}$）：T1 动态规划反向 Riccati 递推\cite{bertsekas}；T2 极小值原理单次打靶；T3 极小值原理块带状多重打靶\cite{betts2010}；T4 直接法稠密 QP 的 KKT 方程组\cite{boyd2004}；T5 直接法配合 BFGS。结果见表~\ref{tab:dualtrack}。
+
+\begin{table}[htbp]
+\centering
+\caption{理论—数值双轨验证（$N = 15$，两组终端权重）}
+\label{tab:dualtrack}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccc@{}}
+\toprule
+\textbf{求解路径} & \textbf{$|J - J_{\mathrm{DP}}|$} & \textbf{$\|U - U_{\mathrm{DP}}\|_\infty$} & \textbf{PMP 最大相对残差} & \textbf{系统条件数}\\
+\midrule
+\multicolumn{5}{@{}l}{\itshape (a) $P_N = P_{\mathrm{DARE}}$，$J_{\mathrm{DP}} = 0.4090$}\\
+T1 动态规划 Riccati & 基准 & 基准 & $4.75\times10^{-15}$ & --\\
+T3 PMP 块多重打靶 & $3.33\times10^{-16}$ & $6.11\times10^{-16}$ & $1.07\times10^{-15}$ & $4383$\\
+T4 直接法 QP-KKT & $3.89\times10^{-16}$ & $1.18\times10^{-16}$ & $9.34\times10^{-16}$ & $4384$\\
+T5 直接法 $+$ BFGS & $3.98\times10^{-9}$ & $1.73\times10^{-5}$ & -- & $3.59\times10^{10}$\\
+T2 PMP 单次打靶 & $5.45\times10^{16}$ & $4.24\times10^{7}$ & $0.9662$ & $1.02\times10^{19}$\\
+\midrule
+\multicolumn{5}{@{}l}{\itshape (b) $P_N = Q$，$J_{\mathrm{DP}} = 0.4090$}\\
+T3 PMP 块多重打靶 & $1.67\times10^{-16}$ & $4.44\times10^{-16}$ & $1.15\times10^{-15}$ & $1994$\\
+T4 直接法 QP-KKT & $2.78\times10^{-16}$ & $8.33\times10^{-17}$ & $1.25\times10^{-15}$ & $1289$\\
+T5 直接法 $+$ BFGS & $1.89\times10^{-9}$ & $9.30\times10^{-6}$ & -- & $1.87\times10^{10}$\\
+\midrule
+\multicolumn{5}{@{}p{0.97\textwidth}}{Lagrange 乘子与协态一致性 $\max_k\|\lambda_{k+1} - \nu_k\|_\infty = 4.44\times10^{-15}$（a）/ $2.66\times10^{-15}$（b）；横截条件残差：动态规划 $0$，多重打靶与 QP-KKT $3.47\times10^{-18}$；多重打靶系统维数 64，稀疏度 $6.79\%$。}\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+表~\ref{tab:dualtrack} 给出三条结论。第一，动态规划、变分必要条件与约束优化 KKT 三条在数学上相互独立的路径，其最优控制序列一致至 $6.11\times10^{-16}$。第二，直接法等式约束的 Lagrange 乘子 $\nu_k$ 与间接法协态 $\lambda_{k+1}$ 一致至 $4.44\times10^{-15}$，这是 Lagrange 对偶与 Pontryagin 协态同一性的数值确证，也反向印证了 \eqref{eq:pmp2}--\eqref{eq:pmp4} 的推导。第三，直接法稠密 Hessian 的条件数达 $3.59\times10^{10}$，BFGS 在自身停机判据下停于 $1.73\times10^{-5}$ 的输入偏差，而代价偏差仅 $3.98\times10^{-9}$，说明其已落入最优值附近的平坦谷底，但无预条件的拟 Newton 法无法分辨谷底方向。
+
+单次打靶的失败需要精确定位。$N = 15$ 时其代价达 $5.45\times10^{16}$，但动力学与驻点残差严格为零，说明公式本身无误，问题纯属数值线性代数。本文在 $N = 5,10,\ldots,40$ 上同时监测打靶 Jacobian 条件数 $\cond(M)$、辛传播子 $\Phi = T^{N}$ 的条件数（$T$ 为状态—协态 Hamilton 传递矩阵）、放大因子 $\rho(T)^{N}$ 与实际输入误差 $\mathrm{err}_U$，结果见表~\ref{tab:shooting}。
+
+\begin{table}[htbp]
+\centering
+\caption{辛打靶崩溃机理扫描（打靶扫描对象 $\rho(A_{\mathrm{cl}}) = 0.6754$，$\rho(T) = 11.76$）}
+\label{tab:shooting}
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}ccccccccc@{}}
+\toprule
+& \multicolumn{5}{c}{\textbf{单次打靶}} & \multicolumn{3}{c}{\textbf{块带状多重打靶}}\\
+\cmidrule(lr){2-6}\cmidrule(lr){7-9}
+$N$ & $\cond(M)$ & $\cond(\Phi)$ & $\rho(T)^{N}$ & $\varepsilon_{\mathrm{mach}}\rho(T)^{N}$ & $\mathrm{err}_U$ & 维数 & $\cond_{\mathrm{sys}}$ & $\mathrm{err}_U$\\
+\midrule
+$5$  & $3.82\times10^{5}$  & $7.96\times10^{10}$ & $2.82\times10^{5}$  & $6.27\times10^{-11}$ & $5.87\times10^{-12}$ & $24$  & $5341$ & $2.50\times10^{-16}$\\
+$10$ & $1.21\times10^{10}$ & $5.70\times10^{16}$ & $6.34\times10^{10}$ & $1.41\times10^{-5}$  & $1.31\times10^{-7}$  & $44$  & $5576$ & $2.22\times10^{-16}$\\
+$15$ & $3.81\times10^{14}$ & $5.12\times10^{17}$ & $1.42\times10^{16}$ & $3.161$              & $0.1738$             & $64$  & $5603$ & $2.22\times10^{-16}$\\
+$20$ & $4.64\times10^{18}$ & $1.09\times10^{18}$ & $3.20\times10^{21}$ & $7.10\times10^{5}$   & $1.41\times10^{5}$   & $84$  & $5607$ & $2.08\times10^{-16}$\\
+$25$ & $3.20\times10^{17}$ & $1.80\times10^{18}$ & $7.18\times10^{26}$ & $1.59\times10^{11}$  & $5.31\times10^{10}$  & $104$ & $5607$ & $2.64\times10^{-16}$\\
+$30$ & $4.68\times10^{17}$ & $2.34\times10^{18}$ & $1.61\times10^{32}$ & $3.58\times10^{16}$  & $1.16\times10^{14}$  & $124$ & $5608$ & $1.94\times10^{-16}$\\
+$35$ & $1.98\times10^{17}$ & $1.53\times10^{19}$ & $3.62\times10^{37}$ & $8.04\times10^{21}$  & $1.43\times10^{21}$  & $144$ & $5608$ & $1.53\times10^{-16}$\\
+$40$ & $1.16\times10^{18}$ & $9.65\times10^{18}$ & $8.14\times10^{42}$ & $1.81\times10^{27}$  & $7.04\times10^{26}$  & $164$ & $5608$ & $1.94\times10^{-16}$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+扫描结果否定了“打靶 Jacobian 奇异”这一常见解释。$\cond(M)$ 在 $N = 20$ 达到 $4.64\times10^{18}$ 后回落至 $N = 35$ 的 $1.98\times10^{17}$，呈非单调震荡，原因在于不稳定子空间的放大因子出现在 $M$ 的每一列中，计算列比时大部分相互抵消。相反，$\mathrm{err}_U$ 在全部 8 个 $N$ 上与 $\varepsilon_{\mathrm{mach}}\rho(T)^{N}$ 同阶，表明误差源自构造与求解元素量级巨大而彼此平衡的辛传播子 $\Phi$ 时的灾难性有效数字相消。由于 $T$ 为辛矩阵，其特征值成倒数对出现，$A$ 可逆（SLIP-LIP 满足 $\det A_d = 1$）并不能缓解这一机理。块带状多重打靶同时联立全时域状态与协态方程而不形成 $T^{N}$，其条件数从 $5341$ 饱和至 $5608$（变化不足 $5\%$），误差恒处于机器精度。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.96\textwidth]{fig03_dual_track_and_riccati_convergence.png}
+\caption{三级 DARE 求解收敛、理论—数值双轨验证与辛打靶崩溃机理（2$\times$2 组合图）。(a) 二维 DARE 残差收敛：手写值迭代（47 步，线性收敛）对比 Kleinman--Newton（6 步，二次收敛至 $10^{-15}$）；(b) $N = 15$ 时动态规划、PMP 多重打靶与直接法 QP-KKT 的最优控制 $u_k$（左轴）与协态/乘子 $\lambda_{k+1} = \nu_k$（右轴）完全重合；(c) $N = 5\ldots40$ 扫描：$\cond(M)$ 非单调震荡，$\mathrm{err}_U$ 紧随 $\varepsilon_{\mathrm{mach}}\rho(T)^{N}$ 增长至 $7.04\times10^{26}$，块多重打靶误差保持在 $2.64\times10^{-16}$ 以下；(d) 有限时域 Riccati 在 $P_N = Q$ 下按 $\rho(A_{\mathrm{cl}})^{2N}$ 指数收敛至 $P_{\mathrm{DARE}}$，在 $P_N = P_{\mathrm{DARE}}$ 时为机器精度不动点。}
+\label{fig:f03}
+\end{figure}
+
+图~\ref{fig:f03} 汇总了上述数值证据。面板 (a) 与 (b) 分别对应表~\ref{tab:dare} 的收敛阶对比与表~\ref{tab:dualtrack} 的三方重合；面板 (c) 在半对数坐标下直观呈现 $\mathrm{err}_U$ 与理论误差界平行增长、$\cond(M)$ 却呈折线的对照；面板 (d) 表明取 $P_N = Q$ 时 $\|P_0 - P_{\mathrm{DARE}}\|_F$ 由 $N = 1$ 的 $20.58$ 指数衰减至 $N = 35$ 的 $5.27\times10^{-10}$，而取 $P_N = P_{\mathrm{DARE}}$ 时偏差对任意 $N$ 恒为机器精度，这正是第~\ref{sec:equiv}~节等价性结论的数值基础。
+
+\subsection{极端参数退化与非线性闭环鲁棒性}
+\label{sec:degen}
+
+在 $r/q\in[10^{-6},10^{6}]$ 上取 49 点，分别在开环不稳定工作点（$v_x^{*} = 2.0\,\mathrm{m/s}$，$a_P = 1.8883$）与被动稳定工作点（$v_x^{*} = 5.5\,\mathrm{m/s}$，$a_P = 0.6777$）求解闭式 DARE。表~\ref{tab:degen} 表明两端极限均在 $2.02\times10^{-5}$ 以内复现命题~\ref{prop:dare} 的预言，且两支的定性差异被清晰分离：不稳定支的闭环极点收敛到非零的 $1/a_P = 0.5296$，增益保持在 $(a^2-1)/(ab)$；稳定支则增益趋零、极点回到开环值。全部 49 点上闭式解与工具箱解的增益偏差不超过 $6.08\times10^{-12}$。
+
+\begin{table}[htbp]
+\centering
+\caption{极端权重退化检验（实测值 / 理论极限，括号内为绝对误差）}
+\label{tab:degen}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lllll@{}}
+\toprule
+\textbf{工作点} & \textbf{$K^{*}$，$r/q = 10^{-6}$} & \textbf{$\lambda_{\mathrm{cl}}$，$r/q = 10^{-6}$} & \textbf{$K^{*}$，$r/q = 10^{6}$} & \textbf{$\lambda_{\mathrm{cl}}$，$r/q = 10^{6}$}\\
+\midrule
+不稳定支 & $-0.3062$ / $a/b$ & $4.97\times10^{-8}$ / $0$ & $-0.2203$ / $\frac{a^2-1}{ab}$ & $0.5296$ / $1/a$\\
+$a_P = 1.8883$ & （$8.05\times10^{-9}$） & （$4.97\times10^{-8}$） & （$1.27\times10^{-6}$） & （$7.85\times10^{-6}$）\\
+\midrule
+稳定支 & $-0.1687$ / $a/b$ & $4.20\times10^{-8}$ / $0$ & $-5.03\times10^{-6}$ / $0$ & $0.6777$ / $a$\\
+$a_P = 0.6777$ & （$1.05\times10^{-8}$） & （$4.20\times10^{-8}$） & （$5.03\times10^{-6}$） & （$2.02\times10^{-5}$）\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.96\textwidth]{fig04_extreme_parameter_degeneration.png}
+\caption{极端权重退化曲线（1$\times$2 组合图）。(a) 开环不稳定点（$a_P = 1.8883$）与被动稳定点（$a_P = 0.6777$）的最优增益 $|K^{*}|$ 随 $r/q$ 跨 12 个数量级的变化：$r/q\to\infty$ 时不稳定支饱和于非零增益 $0.2203$，稳定支趋于 $0$；(b) 对应闭环极点 $\lambda_{\mathrm{cl}}$：左端均趋于死拍，右端不稳定支饱和于镜像极点 $1/a_P = 0.5296$，稳定支回到开环极点 $0.6777$。}
+\label{fig:f04}
+\end{figure}
+
+图~\ref{fig:f04} 以曲线形式呈现上述双分支结构。面板 (a) 中，控制极便宜时两条曲线分别贴近死拍增益 $0.3062$ 与 $0.1687$；控制极昂贵时，稳定支的 $|K^{*}|$ 沿对数直线跌向零，不稳定支则停留在 $0.2203$ 的平台，因为放弃控制将使无限时域代价发散。面板 (b) 中两条 S 形极点曲线在右端分别饱和于镜像点 $0.5296$ 与开环极点 $0.6777$。
+
+将基于 \eqref{eq:1dslip} 设计的一维约化 DLQR（$K = -0.3054\,\mathrm{rad/(m/s)}$，$\lambda_{\mathrm{cl}} = 0.004907$）部署回完整非线性混合 SLIP，在 $\delta v_0\in\{\pm0.3,\pm0.5,\pm0.8\}\,\mathrm{m/s}$ 与两种初态构造下各滚动 15 步：\texttt{iso\_energy} 按一阶等能量修正设定 $y_{\mathrm{apex},0} = y^{*} - (v_x^{*}/g)\delta v_0$，\texttt{fixed\_apex} 固定 $y_{\mathrm{apex},0} = y^{*}$。结果见表~\ref{tab:nlclosed}。
+
+\begin{table}[htbp]
+\centering
+\caption{非线性 SLIP 闭环鲁棒性：12 组扰动下开环与一维 DLQR 闭环的对照}
+\label{tab:nlclosed}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}ccccc@{\qquad}ccccc@{}}
+\toprule
+\multicolumn{5}{c}{\textbf{\texttt{iso\_energy}}} & \multicolumn{5}{c}{\textbf{\texttt{fixed\_apex}}}\\
+\cmidrule(lr){1-5}\cmidrule(lr){6-10}
+$\delta v_0$ & 闭环完成步 & 收敛步 & $\delta v_{\mathrm{final}}$ & 开环摔倒步 & $\delta v_0$ & 闭环完成步 & 收敛步 & $\delta v_{\mathrm{final}}$ & 开环摔倒步\\
+\midrule
+$-0.8$ & 15 & 2 & $-0.01830$  & 2 & $-0.8$ & 1  & -- & $-0.1109$ & 2\\
+$-0.5$ & 15 & 2 & $-0.007537$ & 2 & $-0.5$ & 6  & -- & $+0.1017$ & 3\\
+$-0.3$ & 15 & 1 & $-0.002779$ & 3 & $-0.3$ & 15 & 1  & $+0.04459$ & 3\\
+$+0.3$ & 15 & 1 & $-0.002779$ & 2 & $+0.3$ & 15 & 2  & $-0.03420$ & 2\\
+$+0.5$ & 15 & 2 & $-0.007537$ & 0 & $+0.5$ & 15 & -- & $-0.05445$ & 2\\
+$+0.8$ & 0  & -- & --        & 0 & $+0.8$ & 15 & -- & $-0.1184$ & 1\\
+\midrule
+\multicolumn{10}{@{}p{0.97\textwidth}}{开环 12/12 在 0--3 步内摔倒；闭环在 $|\delta v_0|\le0.5$ 的 \texttt{iso\_energy} 工况下 1--2 步收敛至 $|\delta v|<0.05\,\mathrm{m/s}$，逐步机械能相对误差上界 $3.28\times10^{-14}$。}\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+表~\ref{tab:nlclosed} 中未收敛的工况均位于 SLIP 的物理可行域边界之外，而非源于控制器设计。\texttt{iso\_energy} 下 $\delta v_0 = +0.8$ 对应 $y_{\mathrm{apex},0} = 0.4169\,\mathrm{m}$，低于触地高度 $l_0\cos\alpha^{*} = 0.4760\,\mathrm{m}$，初态不存在腾空相。\texttt{fixed\_apex} 下 $\delta v_0 = -0.8$ 的初态能量比标称值低 $12.80\,\mathrm{J}$，以 $v_x^{*}$ 运行所需的最高点高度 $0.4495\,\mathrm{m}$ 低于触地阈值，单输入落脚点控制在能量上无法到达目标；其余 \texttt{fixed\_apex} 工况收敛到偏移能量面上的平衡点并残留高度偏差（$\delta v_0 = +0.8$ 时 $0.2191\,\mathrm{m}$）。这两类现象正是命题~\ref{prop:energy} 的直接推论，并构成第~\ref{sec:terrain}~节引入做功型输入的动机。此外，一阶等能量修正的真实能量为 $E^{*} + \tfrac12 m\delta v_0^2$，对 $\pm\delta v_0$ 完全相同，因而 $\pm0.3$ 与 $\pm0.5$ 两对工况收敛到同一平衡点，$\delta v_{\mathrm{final}}$ 逐位一致。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.96\textwidth]{fig06_nonlinear_slip_closed_loop_and_L2a.png}
+\caption{非线性 SLIP 闭环鲁棒性、等能量流形演化与 L2(a) 部署对照（1$\times$3 组合图）。(a) 多组初速度扰动下闭环 $v_{x,k}$ 的步间收敛（1--2 步）与开环固定 $\alpha^{*}$ 摔倒的对照，标注 $\delta v_0 = +0.8\,\mathrm{m/s}$ 等能量初态因 $y_{a,0} = 0.4169\,\mathrm{m} < l_0\cos\alpha^{*}$ 无腾空相；(b) 相空间 $(y_{a,k},v_{x,k})$ 轨迹沿等能量抛物线收敛至标称不动点 $(0.58,\,2.0)$；(c) L2(a) 部署对照：精确 SLIP 降维解析律（实线，2 步内收敛）对比简化 LIP 解析律（虚线，输入增益低估 $2.92$ 倍、等效增益失配 $115.6\%$，4/4 工况饱和摔倒）。}
+\label{fig:f06}
+\end{figure}
+
+图~\ref{fig:f06}(a)(b) 从时域与相空间两个视角复现了表~\ref{tab:nlclosed}。面板 (a) 中闭环轨迹在 1--2 步内收敛到 $2.0\,\mathrm{m/s}$ 附近，与 $\lambda_{\mathrm{cl}} = 0.004907$ 所预示的单步消除 $99.5\%$ 线性误差一致，说明 $(a_P,b_P)$ 线性化具有较高的保真度。面板 (b) 揭示了保守 SLIP 的几何本质：全部可行轨迹被约束在各自的等能量抛物线 $gy_a + \tfrac12v_x^2 = E_0/m$ 上滑动，无法跨越能面。面板 (c) 将在第~\ref{sec:L2a}~节讨论。
+
+% ======================================================================
+\section{通用自检}
+\label{sec:selfcheck}
+% ======================================================================
+
+本节按任务书逐项完成五项通用自检，每项给出理论判据、实现方式与实测证据。
+
+\subsection{量纲一致性}
+\label{sec:dimension}
+
+离散 LQR 各量须构成闭合的量纲链。以一维约化 SLIP（状态 $\delta v_x$，输入 $\delta\alpha$）为例，表~\ref{tab:dim} 逐项核查。权重比 $r/q = 0.1$ 因而具有明确的物理折算含义，增益 $K = -0.3054\,\mathrm{rad/(m/s)} = -17.50^\circ/(\mathrm{m/s})$ 表示每 $1\,\mathrm{m/s}$ 速度偏差所需的着地角调整。对二维 SLIP-LIP，状态分量量纲不同（$\mathrm{m}$ 与 $\mathrm{m/s}$），本文采用 $Q = \diag(10\,\mathrm{m^{-2}},\ 2\,(\mathrm{m/s})^{-2})$、$R = 1\,\mathrm{m^{-2}}$，使代价无量纲且同样闭合。
+
+\begin{table}[htbp]
+\centering
+\caption{一维约化 SLIP 离散 LQR 的量纲闭合检验}
+\label{tab:dim}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llll@{}}
+\toprule
+\textbf{量} & \textbf{含义} & \textbf{量纲} & \textbf{闭合关系}\\
+\midrule
+$x = \delta v_x$，$u = \delta\alpha$ & 状态与输入 & $\mathrm{m/s}$，$\mathrm{rad}$ & 基本量\\
+$a_P$，$b_P$ & 状态与输入系数 & $1$，$\mathrm{(m/s)/rad}$ & $a_Px$、$b_Pu$ 与 $x$ 同量纲\\
+$q$，$r$ & 代价权重 & $\mathrm{J/(m/s)^2} = \mathrm{kg}$，$\mathrm{J/rad^2}$ & $qx^2$、$ru^2$ 均为 $\mathrm{J}$\\
+$p^{*}$ & 值函数系数 & $\mathrm{kg}$ & $V = \tfrac12p^{*}x^2$ 为 $\mathrm{J}$\\
+$K^{*}$，$\lambda_{\mathrm{cl}}$ & 增益与闭环极点 & $\mathrm{rad/(m/s)}$，$1$ & $Kx$ 为 $\mathrm{rad}$\\
+$W_c(N)$ & 可控性 Gramian & $\mathrm{(m/s)^2/rad^2}$ & 二次型良定\\
+$\lambda_k = \partial J/\partial x_k$，$H_k$ & 协态与 Hamilton 量 & $\mathrm{kg\cdot m/s}$，$\mathrm{J}$ & 协态具有动量量纲\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsection{机械能守恒}
+
+无耗散 SLIP 的机械能 $E = mgy + \tfrac12m(v_x^2+v_y^2) + \tfrac12k(l_0-l)^2\mathbf{1}[l<l_0]$ 在四个层次上得到核验。单步端点：手写 RK4 与 DOP853 的相对误差分别为 $-1.33\times10^{-14}$ 与 $-1.29\times10^{-12}$。全程逐点：300 点重采样的残差上界为 $2.10\times10^{-13}$ 与 $7.84\times10^{-12}$，排除了端点巧合守恒的可能。多步闭环：15 步闭环仿真的逐步误差上界为 $3.28\times10^{-14}$，说明反复跨越切换面未引入伪耗散。线性化层面：$\|w_E^{\T}A_P - w_E^{\T}\| = 7.54\times10^{-12}$ 与 $\det\Phi - 1 = -4.84\times10^{-14}$ 从变分角度独立确认了守恒性。第~\ref{sec:terrain}~节的台阶实验还提供了更直接的证据：地面下降 $0.05\,\mathrm{m}$ 后，被动闭环的能量偏移在此后每一步均精确等于 $mg|\Delta y_g| = 4.905\,\mathrm{J}$，偏差小于 $5\times10^{-12}\,\mathrm{J}$。
+
+\subsection{极端参数退化}
+
+权重极限见第~\ref{sec:degen}~节：$r/q$ 跨越 12 个数量级，两端极限与命题~\ref{prop:dare} 一致，并正确区分了不稳定支与稳定支。采样时间极限见第~\ref{sec:ts}~节：$T_s\to0^{+}$ 时 $A_d\to I$、$B_d\to0$，Gramian 行列式按 \eqref{eq:detW} 以 $O(T_s^{6})$ 塌缩。时域长度极限见第~\ref{sec:dual}~节：$N\to\infty$ 时有限时域 Riccati 按 $\rho(A_{\mathrm{cl}})^{2N}$ 收敛至 DARE 解。
+
+\subsection{终端条件与横截条件}
+
+本文的有限时域问题为固定终端时间、自由终端状态，适用的横截条件为 \eqref{eq:pmp4}。动态规划路径以 $P_N$ 为递推初值，横截条件残差结构性为零；多重打靶与 QP-KKT 的残差为 $3.47\times10^{-18}$；单次打靶的残差高达 $1.12\times10^{9}$（相对 $0.9662$），说明横截条件是诊断打靶失败的灵敏指标。终端权重的影响亦得到核验：取 $P_N = P_{\mathrm{DARE}}$ 时，对 $N\in\{1,2,3,5,8,12,20,35\}$ 均有 $\|P_0 - P_{\mathrm{DARE}}\|\le8.58\times10^{-14}$、$\|K_0 - K_{\mathrm{DARE}}\|\le6.68\times10^{-16}$；取 $P_N = Q$ 时偏差由 $N = 1$ 的 $20.58$ 衰减至 $N = 12$ 的 $1.01\times10^{-2}$ 与 $N = 35$ 的 $5.27\times10^{-10}$。
+
+\subsection{必要条件与充分条件}
+
+对本文无约束凸二次问题，由于 $\partial^2H_k/\partial u_k^2 = R\succ0$，极小值原理的必要条件同时充分，求解必要条件与求解离散 HJB 方程给出同一答案，这正是表~\ref{tab:dualtrack} 三方重合的理论依据。表~\ref{tab:necsuf} 分别给出两类条件的实测证据。其中 Bellman 方程 $V_k(x) = \min_u\{\tfrac12(x^{\T}Qx + u^{\T}Ru) + V_{k+1}(Ax+Bu)\}$ 以二次值函数为验证函数，在 300 个按物理尺度采样的随机状态、3 组随机种子与 3 套独立求得的 $P$ 上共 2700 次求值中残差不超过 $2.00\times10^{-15}$。一旦引入第~\ref{sec:L2b}~节的摩擦锥约束，最优解可能落在约束边界上，驻点条件 \eqref{eq:pmp3} 由 KKT 互补松弛条件取代，此时本文改以 KKT 残差与约束违约量作为最优性证据（第~\ref{sec:boxqp}~节）。
+
+\begin{table}[htbp]
+\centering
+\caption{必要条件与充分条件的分别核验}
+\label{tab:necsuf}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lll@{}}
+\toprule
+\textbf{类别} & \textbf{条件} & \textbf{实测证据}\\
+\midrule
+\multirow{4}{*}{必要条件（离散 PMP）} & 状态方程 \eqref{eq:pmp1} & 残差 $\le8.88\times10^{-16}$\\
+ & 协态方程 \eqref{eq:pmp2} & 残差 $\le1.78\times10^{-15}$\\
+ & 驻点条件 \eqref{eq:pmp3} & 残差 $\le1.17\times10^{-15}$\\
+ & 横截条件 \eqref{eq:pmp4} & 残差 $\le3.47\times10^{-18}$\\
+\midrule
+\multirow{3}{*}{充分条件（离散 HJB）} & Bellman 方程 & 2700 次求值，残差 $\le2.00\times10^{-15}$\\
+ & 二阶条件 $\partial^2H_k/\partial u_k^2 = R\succ0$ & 严格凸（符号证真）\\
+ & 可镇定性与可检测性 & $\det[B_d,\,A_dB_d] = -4\omega\sinh^2(\tfrac{\omega T_s}{2})\sinh(\omega T_s)\neq0$；$Q\succ0$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+% ======================================================================
+\section{采样时间对可控性、增益与可实现性的影响}
+\label{sec:ts}
+% ======================================================================
+
+\subsection{三个时间尺度的界定}
+\label{sec:timescales}
+
+落脚点规划中存在三个易于混淆的时间量，本文按任务书第 4 节的建议将其明确区分（表~\ref{tab:timescale}）。积分步长 $\Delta t$ 只影响仿真精度，与控制设计无关；控制更新周期 $T_s$ 是离散 LQR 的采样周期，决定 $(A_d,B_d)$ 与 Gramian；步态周期 $T_{\mathrm{step}}$ 是 Poincaré 映射的一拍，每一步只下发一个着地角指令。对一维约化 SLIP，控制更新周期由物理步态决定，即 $T_s = T_{\mathrm{step}}$；对二维 SLIP-LIP，倒立摆动力学实际作用的时长是支撑时长，故标称设计取 $T_s = T_{\mathrm{st}}$，并在更宽区间内扫描 $T_s$ 以完成 L1 与 L3-1 的分析。
+
+\begin{table}[htbp]
+\centering
+\caption{积分步长、控制更新周期与步态周期的区分}
+\label{tab:timescale}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llll@{}}
+\toprule
+\textbf{符号} & \textbf{含义} & \textbf{取值} & \textbf{作用}\\
+\midrule
+$\Delta t$ & 数值积分步长 & $2\times10^{-4}\,\mathrm{s}$（扫描用 $4\times10^{-4}\,\mathrm{s}$） & 仿真精度，配合事件二分定位\\
+$T_s$ & 控制更新周期（ZOH 采样周期） & 标称 $T_{\mathrm{st}} = 0.1647\,\mathrm{s}$；扫描 $0.001$--$0.45\,\mathrm{s}$ & 决定 $(A_d,B_d)$、Gramian 与增益\\
+$T_{\mathrm{step}}$ & 步态周期（Poincaré 一拍） & $0.4559\,\mathrm{s}$（占空比 $0.3612$） & 一维 SLIP 的真实决策节拍\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+为使不同 $T_s$ 下的结果可比，本文保持物理时间与代价定义一致：权重按连续等价规则缩放为 $Q_d = Q_cT_s$、$R_d = R_cT_s$（$Q_c = \diag(10,2)$，$R_c = 1$），代价在固定物理时长 $T_{\mathrm{sim}} = 2.0\,\mathrm{s}$ 上计算；Gramian 则分别按固定步数 $N = 6$ 与固定物理时域 $T_{\mathrm{hor}} = 1.2\,\mathrm{s}$ 两种口径计算，以免混用。缩放规则的正确性已得到验证：$T_s = 0.02\,\mathrm{s}$ 处两种权重口径得到的增益均为 $[-3.334,\ -1.121]$，偏差仅 $2.0\times10^{-14}$。
+
+\subsection{Gramian 条件数的 U 型规律}
+
+表~\ref{tab:ts} 给出 $N = 6$ 步 Gramian $W_6 = \sum_{j=0}^{5}A_d^jB_dB_d^{\T}(A_d^{\T})^j$ 与闭环指标随 $T_s$ 的变化。$\cond(W_6)$ 在 $T_s = 0.03792\,\mathrm{s}$ 处取得谷底 $472.8$，两侧均显著恶化，但驱动两支的机理截然不同。
+
+\begin{table}[htbp]
+\centering
+\caption{采样时间扫描：Gramian、闭环谱半径、增益、连续等价代价与首步控制量（$x_0 = [0,\ 0.5]^{\T}$）}
+\label{tab:ts}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}cccccccc@{}}
+\toprule
+$T_s/\mathrm{s}$ & $\omega T_s$ & $\lambda_{\min}(W_6)$ & $\cond(W_6)$ & $\rho(A_{\mathrm{cl}})$ & $\|K\|$ & $J_{\mathrm{cont}}$ & $|u_0|/\mathrm{m}$\\
+\midrule
+$0.001$ & $0.004815$ & $9.404\times10^{-9}$ & $3.430\times10^{5}$ & -- & -- & -- & --\\
+$0.01$ & $0.04815$ & $9.240\times10^{-5}$ & $3.592\times10^{3}$ & -- & -- & -- & --\\
+$0.02$ & $0.09630$ & $1.401\times10^{-3}$ & $1034$ & $0.9550$ & $3.517$ & $0.02255$ & $0.5603$（超出腿长）\\
+$0.03792$ & $0.1826$ & $1.495\times10^{-2}$ & $472.8$ & $0.9166$ & $2.878$ & $0.02930$ & $0.4353$\\
+$0.05583$ & $0.2688$ & $5.178\times10^{-2}$ & $484.6$ & $0.8799$ & $2.447$ & $0.03706$ & $0.3516$\\
+$0.09167$ & $0.4414$ & $0.1666$ & $1651$ & $0.8119$ & $1.938$ & $0.05456$ & $0.2543$\\
+$0.1633$ & $0.7865$ & $0.3549$ & $8.007\times10^{4}$ & $0.6963$ & $1.495$ & $0.09392$ & $0.1736$\\
+$0.2350$ & $1.131$ & $0.4909$ & $4.975\times10^{6}$ & $0.6061$ & $1.305$ & $0.1365$ & $0.1420$\\
+$0.3067$ & $1.477$ & $0.6021$ & $3.125\times10^{8}$ & $0.5372$ & $1.204$ & $0.1810$ & $0.1267$\\
+$0.3783$ & $1.822$ & $0.6917$ & $1.964\times10^{10}$ & $0.4857$ & $1.143$ & $0.2266$ & $0.1182$\\
+$0.45$ & $2.167$ & $0.7616$ & $1.235\times10^{12}$ & $0.4477$ & $1.104$ & $0.2729$ & $0.1132$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+左支源于输入通道的退化。$T_s\to0^{+}$ 时 $A_d\to I$、$B_d\to0$，相邻列 $A_d^jB_d$ 几乎平行。符号推导（表~\ref{tab:symcheck} 模块 6）给出精确领头阶
+\begin{equation}
+\det[B_d,\ A_dB_d] = -\omega^4T_s^3 - \tfrac14\omega^6T_s^5 + O(T_s^{7}),\qquad
+\det W_c(2) = \omega^8T_s^6 + \tfrac12\omega^{10}T_s^8 + O(T_s^{10}),
+\label{eq:detW}
+\end{equation}
+即 Gramian 以 $O(T_s^{6})$ 塌缩；向下延伸扫描至 $T_s = 0.001\,\mathrm{s}$ 时条件数较谷底放大约 726 倍。右支源于不稳定模态的指数放大：$\cosh(\omega T_s)$ 的增长使两个方向的量级严重失衡，从谷底到 $T_s = 0.45\,\mathrm{s}$ 条件数放大 $2.61\times10^{9}$ 倍。值得注意的是，$\lambda_{\min}(W_6)$ 在全区间单调递增，若仅以最小特征值判断可控性会得出“$T_s$ 越大越好”的错误结论；刻画数值可控性的应是条件数。按固定物理时域口径计算时，谷底移至 $T_s = 0.3604\,\mathrm{s}$（$\cond = 2.119\times10^{5}$），U 型仍然存在但位置与深度不同，这说明必须明确声明所用口径。
+
+\subsection{最优性与可实现性的权衡}
+
+表~\ref{tab:ts} 中三条单调趋势交汇出一个工程可行窗口。其一，$\|K\|$ 与单步谱半径随 $T_s$ 增大而下降，但换算到相同物理时间后，$T_s = 0.02\,\mathrm{s}$ 与 $0.45\,\mathrm{s}$ 的每秒收缩率分别为 $0.1002$ 与 $0.1676$，两者相当。其二，连续等价代价 $J_{\mathrm{cont}}$ 随 $T_s$ 单调上升，$T_s = 0.45\,\mathrm{s}$ 时为 $0.02\,\mathrm{s}$ 时的 $12.10$ 倍，这是零阶保持在采样间隔内丢失状态信息的固有代价，因而支持较小的 $T_s$。其三，首步落脚偏移 $|u_0|$ 随 $T_s$ 减小而增大，$T_s = 0.02\,\mathrm{s}$ 时 $|u_0|/l_0 = 1.121 > 1$，落脚点超出腿长可达范围，物理上无法实现；$T_s\ge0.03792\,\mathrm{s}$ 时全部可行。
+
+综合上述三项指标，可行窗口的下界约为 $0.038\,\mathrm{s}$（由控制可实现性与 Gramian 谷底共同给出），上界不宜远超支撑时长（由代价增长与右支病态给出）。标称设计点 $T_s = T_{\mathrm{st}} = 0.1647\,\mathrm{s}$ 位于该窗口内（$\cond(W_6) = 8.007\times10^{4}$，$|u_0| = 0.3472\,l_0$，$\rho = 0.6963$），且与“每个支撑相下发一次落脚指令”的执行节奏一致。
+
+\subsection{真实非线性 SLIP 上的刚度—步态周期验证}
+
+SLIP-LIP 中的 $T_s$ 是人为设定的参数。为在真实系统上检验上述结论，本文改变腿刚度 $k$ 以物理地改变步态周期，每个 $k$ 重新求解周期轨道并精确线性化（表~\ref{tab:gait}）。
+
+\begin{table}[htbp]
+\centering
+\caption{真实非线性 SLIP 的刚度—步态周期扫描}
+\label{tab:gait}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}ccccccccc@{}}
+\toprule
+$k/(\mathrm{N/m})$ & $\alpha^{*}/{}^\circ$ & $T_{\mathrm{st}}/\mathrm{s}$ & $T_{\mathrm{step}}/\mathrm{s}$ & $a_P$ & $b_P$ & $W_c(5)$ & $K_{\mathrm{SLIP}}$ & $\bar\mu_{\mathrm{req}}$\\
+\midrule
+$2000$  & $24.67$ & $0.2392$ & $0.5593$ & $3.107$ & $-10.24$ & $1.016\times10^{6}$ & $-0.3032$ & $0.4594$\\
+$3000$  & $20.45$ & $0.1919$ & $0.4934$ & $2.220$ & $-7.323$ & $3.972\times10^{4}$ & $-0.3026$ & $0.3728$\\
+$4000$  & $17.82$ & $0.1647$ & $0.4559$ & $1.888$ & $-6.167$ & $8.529\times10^{3}$ & $-0.3054$ & $0.3214$\\
+$6000$  & $14.63$ & $0.1332$ & $0.4133$ & $1.603$ & $-5.118$ & $1856$ & $-0.3121$ & $0.2610$\\
+$8000$  & $12.70$ & $0.1147$ & $0.3889$ & $1.473$ & $-4.610$ & $854.0$ & $-0.3180$ & $0.2253$\\
+$12000$ & $10.39$ & $0.09308$ & $0.3613$ & $1.345$ & $-4.092$ & $380.5$ & $-0.3268$ & $0.1833$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+真实系统的趋势与 LIP 分析定性一致。随刚度由 $2000$ 增至 $12000\,\mathrm{N/m}$，支撑时长缩短 $61\%$，$a_P$ 由 $3.107$ 降至 $1.345$、$|b_P|$ 由 $10.24$ 降至 $4.092$，与“$T_s$ 减小则 $A_d\to I$、$B_d\to0$”一致；一维 Gramian 随之塌缩三个数量级，这是左支机理在真实 SLIP 上的直接确认。与此同时，$|K_{\mathrm{SLIP}}|$ 由 $0.3032$ 略升至 $0.3268$，以补偿单步控制权限的减弱；$\bar\mu_{\mathrm{req}}$ 由 $0.4594$ 降至 $0.1833$，但峰值地面反力由 $3.82$ 倍体重升至 $6.14$ 倍体重，构成硬件设计中的另一维权衡。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.96\textwidth]{fig05_sampling_time_gramian_L3_1.png}
+\caption{采样周期 $T_s$ 对可控性 Gramian、最优增益与物理可实现性的影响（2$\times$2 组合图）。(a) 双对数坐标下 $\kappa(W_6(T_s))$ 的 U 型曲线（含延伸至 $T_s = 0.001\,\mathrm{s}$ 的补充扫描，谷底 $T_s = 0.03792\,\mathrm{s}$、$\kappa_{\min} = 472.8$，左端放大 726 倍、右端放大 $2.61\times10^{9}$ 倍）与单调递增的 $\lambda_{\min}(W_6)$（右轴）；(b) 最优增益 $\|K(T_s)\|$（固定权重与连续等价权重两种口径几乎重合）与闭环谱半径 $\rho(A_d - B_dK)$（右轴）；(c) 连续等价代价 $J^{*}_{\mathrm{cont}}(T_s)$（左轴）与首步落脚偏移 $|u_0(T_s)|$（右轴），标注腿长上限 $l_0 = 0.50\,\mathrm{m}$ 及其上方的不可实现区；(d) 真实 SLIP 刚度扫描下 $a_P$、一维 Gramian $W_c(5)$ 与 $|K_{\mathrm{SLIP}}|$（右轴）的协同变化。}
+\label{fig:f05}
+\end{figure}
+
+图~\ref{fig:f05} 汇总了本节的定量结论。面板 (a) 中两支分别呈现幂律与指数律，右轴 $\lambda_{\min}$ 的单调上升直观否定了仅凭最小特征值判断可控性的做法。面板 (b) 显示增益与单步谱半径随 $T_s$ 同步下降，$T_s\to0$ 时 $\rho\to1$。将面板 (c) 与 (a) 对照阅读可得选型依据：过大的 $T_s$ 使代价增至 $12.10$ 倍，过小的 $T_s$ 则使首步偏移突破腿长上限，而 Gramian 谷底与可实现边界处于同一量级，二者同源于 $B_d\sim O(T_s)$ 的缩放规律。面板 (d) 将上述分析锚定到真实 SLIP 参数上，精确 DLQR 增益稳定在 $0.30$--$0.33\,\mathrm{rad/(m/s)}$ 的窄带内。
+
+% ======================================================================
+\section{给定落脚时间的解析 LQR 与非对称动态摩擦锥 MPC}
+\label{sec:L2}
+% ======================================================================
+
+\subsection{L2(a)：给定落脚时间的解析 LQR}
+\label{sec:L2a}
+
+按 \eqref{eq:vdecouple}，给定落脚时间 $T_s$ 后速度模型为 $v_{k+1} = a_{\mathrm{lip}}v_k + b_{\mathrm{lip}}u_k$，其中 $a_{\mathrm{lip}} = \cosh(\omega T_s)$、$b_{\mathrm{lip}} = -\omega\sinh(\omega T_s)$，最小化 $\tfrac12\sum(q\,\delta v_k^2 + r\,u_k^2)$ 的最优解由命题~\ref{prop:dare} 闭式给出。本文在 $T_s\in\{0.10,\ T_{\mathrm{st}},\ 0.25,\ 0.35\}\,\mathrm{s}$ 与 $r/q\in\{0.05,\,0.5,\,5\}$ 的 12 个算例上，以闭式解、手写值迭代、手写 Kleinman--Newton 与工具箱四条路径求解（表~\ref{tab:l2a}）。
+
+\begin{table}[htbp]
+\centering
+\caption{L2(a) 解析 LQR 的四级对照（$q = 1$，$\omega = 4.815\,\mathrm{rad/s}$）}
+\label{tab:l2a}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}ccccccccc@{}}
+\toprule
+$T_s/\mathrm{s}$ & $a_{\mathrm{lip}}$ & $b_{\mathrm{lip}}$ & $r/q$ & $p^{*}$ & $K^{*}$ & $\lambda_{\mathrm{cl}}$ & 迭代次数（VI / KN） & 最大 DARE 残差\\
+\midrule
+\multirow{3}{*}{$0.10$} & \multirow{3}{*}{$1.118$} & \multirow{3}{*}{$-2.409$} & $0.05$ & $1.011$ & $-0.4603$ & $0.009452$ & 4 / 2 & $2.22\times10^{-16}$\\
+ & & & $0.5$ & $1.100$ & $-0.4305$ & $0.08123$ & 7 / 3 & $4.44\times10^{-16}$\\
+ & & & $5$ & $1.717$ & $-0.3091$ & $0.3736$ & 18 / 4 & $6.66\times10^{-16}$\\
+\midrule
+\multirow{3}{*}{$0.1647$} & \multirow{3}{*}{$1.331$} & \multirow{3}{*}{$-4.230$} & $0.05$ & $1.005$ & $-0.3138$ & $0.003691$ & 4 / 2 & $2.22\times10^{-16}$\\
+ & & & $0.5$ & $1.048$ & $-0.3065$ & $0.03456$ & 6 / 2 & $8.88\times10^{-15}$\\
+ & & & $5$ & $1.413$ & $-0.2627$ & $0.2197$ & 12 / 4 & $2.22\times10^{-16}$\\
+\midrule
+\multirow{3}{*}{$0.25$} & \multirow{3}{*}{$1.816$} & \multirow{3}{*}{$-7.300$} & $0.05$ & $1.003$ & $-0.2486$ & $0.001697$ & 4 / 2 & $8.88\times10^{-16}$\\
+ & & & $0.5$ & $1.031$ & $-0.2466$ & $0.01638$ & 5 / 2 & $8.88\times10^{-16}$\\
+ & & & $5$ & $1.288$ & $-0.2319$ & $0.1233$ & 9 / 3 & $8.88\times10^{-16}$\\
+\midrule
+\multirow{3}{*}{$0.35$} & \multirow{3}{*}{$2.789$} & \multirow{3}{*}{$-12.54$} & $0.05$ & $1.002$ & $-0.2224$ & $0.0008847$ & 3 / 2 & $6.66\times10^{-16}$\\
+ & & & $0.5$ & $1.025$ & $-0.2218$ & $0.008632$ & 5 / 2 & $1.11\times10^{-15}$\\
+ & & & $5$ & $1.241$ & $-0.2169$ & $0.06969$ & 7 / 3 & $1.55\times10^{-15}$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+12 个算例、四条路径的最大 DARE 残差为 $8.88\times10^{-15}$，$p^{*}$ 与 $K^{*}$ 的路径间最大偏差分别为 $9.10\times10^{-15}$ 与 $1.67\times10^{-16}$。Kleinman--Newton 稳定地在 2--4 次迭代内收敛，值迭代则需 3--18 次且随 $r/q$ 增大而增加，与闭环极点增大、收缩变慢一致。$r/q\to0$ 时 $p^{*}$ 趋于 $q = 1$，印证了命题~\ref{prop:dare} 的死拍极限。
+
+解析律在简化模型上精确，并不意味着它在真实系统上有效。本文将上述 LIP 解析律直接部署到真实非线性 SLIP，并与基于命题~\ref{prop:energy} 降维得到的 SLIP 解析律对照。两条控制律分别为
+\begin{equation}
+\text{(L1)}\ \ \alpha_k = \arcsin\!\Big(\clip\big((l_0\sin\alpha^{*} - K_{\mathrm{lip}}\,\delta v_k)/l_0,\,-1,\,1\big)\Big),\qquad
+\text{(L2)}\ \ \alpha_k = \alpha^{*} - K_{\mathrm{slip}}\,\delta v_k ,
+\label{eq:laws}
+\end{equation}
+其中 (L1) 的着地角限制在 $[0.02,\,1.40]\,\mathrm{rad}$ 内。两者的差异源于模型失配：SLIP-LIP 以恒高倒立摆近似支撑腿，舍弃了弹簧压缩、竖直运动与腾空相。具体而言，$a_{\mathrm{lip}} = 1.331$ 比真实 $a_P = 1.888$ 低 $29.5\%$；更关键的是输入系数，$b_{\mathrm{lip}}$ 须经 $u = l_0\sin\alpha\approx l_0\alpha$ 换算为 $b_{\mathrm{lip}}l_0 = -2.115\,\mathrm{(m/s)/rad}$ 才与 $b_P = -6.167\,\mathrm{(m/s)/rad}$ 同量纲，二者相差 $2.916$ 倍。两项叠加使 LIP 等效增益约为 SLIP 最优增益的两倍，$r/q = 0.05$、$0.5$、$5$ 时的相对失配分别为 $115.6\%$、$112.9\%$ 与 $96.8\%$。
+
+\begin{table}[htbp]
+\centering
+\caption{L2(a) 两条解析律 \eqref{eq:laws} 在真实非线性 SLIP 上的部署对照（\texttt{iso\_energy}，15 步）}
+\label{tab:l2adeploy}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}cccccccc@{}}
+\toprule
+\multirow{2}{*}{$r/q$} & \multirow{2}{*}{$\delta v_0$} & \multicolumn{4}{c}{\textbf{(L1) 简化 LIP 解析律}} & \multicolumn{2}{c}{\textbf{(L2) 精确 SLIP 解析律}}\\
+\cmidrule(lr){3-6}\cmidrule(lr){7-8}
+ & & 摔倒 & 完成步 & 饱和步 & $\mathrm{RMS}(\delta v)$ & 收敛步 & $\mathrm{RMS}(\delta v)$\\
+\midrule
+\multirow{4}{*}{$0.05$} & $-0.5$ & 是 & 2 & 2 & $2.544$ & 2 & $0.1275$\\
+ & $-0.3$ & 是 & 4 & 3 & $2.513$ & 1 & $0.0755$\\
+ & $+0.3$ & 是 & 12 & 5 & $1.474$ & 1 & $0.0756$\\
+ & $+0.5$ & 是 & 4 & 4 & $2.804$ & 2 & $0.1283$\\
+\midrule
+\multirow{4}{*}{$0.5$} & $-0.5$ & 是 & 2 & 2 & $2.383$ & 2 & $0.1270$\\
+ & $-0.3$ & 是 & 5 & 4 & $2.176$ & 1 & $0.0754$\\
+ & $+0.3$ & 是 & 7 & 4 & $1.943$ & 1 & $0.0758$\\
+ & $+0.5$ & 是 & 7 & 7 & $2.656$ & 2 & $0.1289$\\
+\midrule
+\multirow{4}{*}{$5$} & $-0.5$ & 否 & 15 & 9 & $1.253$ & 1 & $0.1253$\\
+ & $-0.3$ & 否 & 15 & 8 & $0.7999$ & 1 & $0.0752$\\
+ & $+0.3$ & 否 & 15 & 7 & $0.9600$ & 2 & $0.0779$\\
+ & $+0.5$ & 否 & 15 & 7 & $1.110$ & 2 & $0.1336$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+表~\ref{tab:l2adeploy} 表明，(L1) 在 8/12 个工况下摔倒，其余 4 个工况虽未摔倒但着地角持续饱和、速度误差始终未收敛；(L2) 在 12/12 个工况下 1--2 步收敛。图~\ref{fig:f06}(c) 呈现了典型过程：$r/q = 0.05$、$\delta v_0 = -0.5$ 时，(L1) 的首步着地角即被压到下界 $1.146^\circ$，$v_x$ 过调至 $2.754\,\mathrm{m/s}$ 后反向冲至 $-2.312\,\mathrm{m/s}$，第 2 步摔倒，期间摩擦比高达 $1.243$；(L2) 的速度序列为 $1.5\to2.097\to1.991\to1.993\to1.992\,\mathrm{m/s}$，此后保持不变。这一对照说明，在错误模型上精确求解的最优控制器，其性能可能远逊于在正确模型上设计的控制器；先在真实非线性模型上精确线性化、再设计 LQR 的技术路线因此不可替代，量纲换算环节（第~\ref{sec:dimension}~节）亦不可省略。
+
+\subsection{L2(b)：非对称动态摩擦锥 MPC}
+\label{sec:L2b}
+
+\subsubsection{双侧互异的打滑机制}
+
+由 \eqref{eq:friction}，摩擦锥约束要求整个支撑相内 $|\tan\theta(t)|\le\mu$，而非仅在触地瞬间满足 $\tan\alpha\le\mu$。本文取 $\mu = 0.45$（$\arctan\mu = 24.23^\circ$），在 $\delta v_0\in\{\pm0.3,\pm0.5,\pm0.8\}$ 与两种初态构造下运行无约束 DLQR 探针仿真，违约方向完全由仿真决定。表~\ref{tab:slipmech} 显示违约呈严格的双侧非对称。
+
+\begin{table}[htbp]
+\centering
+\caption{双侧互异打滑机制的探针实测（无约束 DLQR，$\mu = 0.45$）}
+\label{tab:slipmech}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}ccccccc@{}}
+\toprule
+$\delta v_0$ & 初态构造 & $\alpha_{\mathrm{cmd}}/{}^\circ$ & $\theta_{\mathrm{lo}}/{}^\circ$ & $\mu_{\mathrm{td}} = \tan\alpha$ & $\mu_{\mathrm{lo}} = |\tan\theta_{\mathrm{lo}}|$ & $\max_t|F_x/F_z|$\\
+\midrule
+\multicolumn{7}{@{}l}{\itshape 大减速支（$\delta v_0>0$）：着地打滑}\\
+$+0.8$ & \texttt{fixed\_apex} & $31.82$ & $-4.798$ & $0.6205$ & $0.08393$ & $0.6205$\\
+$+0.5$ & \texttt{iso\_energy} & $26.57$ & $-13.84$ & $0.5001$ & $0.2464$ & $0.5001$\\
+$+0.5$ & \texttt{fixed\_apex} & $26.57$ & $-10.55$ & $0.5001$ & $0.1863$ & $0.5001$\\
+$+0.3$ & \texttt{iso\_energy} & $23.07$ & $-15.29$ & $0.4259$ & $0.2733$ & $0.4259$\\
+\midrule
+\multicolumn{7}{@{}l}{\itshape 大加速支（$\delta v_0<0$）：离地蹬伸打滑}\\
+$-0.3$ & \texttt{iso\_energy} & $12.57$ & $-20.84$ & $0.2230$ & $0.3807$ & $0.3807$\\
+$-0.5$ & \texttt{iso\_energy} & $9.069$ & $-23.19$ & $0.1596$ & $0.4284$ & $0.4284$\\
+$-0.5$ & \texttt{fixed\_apex} & $9.069$ & $-23.43$ & $0.1596$ & $0.4334$ & $0.4334$\\
+$-0.8$ & \texttt{fixed\_apex} & $3.819$ & $-26.27$ & $0.06675$ & $0.4937$ & $0.4937$\\
+$-0.8$ & \texttt{iso\_energy} & $3.819$ & $-27.32$ & $0.06675$ & $0.5166$ & $0.5166$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+两类违约由不同的物理机制驱动。大减速时 DLQR 抬高着地角以制动，$\delta v_0 = +0.8$ 时 $\tan\alpha = 0.6205 > \mu$，违约发生在触地瞬间，离地端则完全安全（$0.08393$）；这一支可被静态着地角约束 $\alpha\le\arctan\mu$ 拦截。大加速时 DLQR 压低着地角，$\delta v_0 = -0.8$ 时触地摩擦需求仅 $0.06675$，看似极其安全；但支撑相将竖直动能转化为水平动能，离地时质心已远在足端前方，$|\theta_{\mathrm{lo}}|$ 达 $27.32^\circ$，$\mu_{\mathrm{lo}} = 0.5166$ 违约。由于此时着地角远在界内，静态约束对该支完全失效。在 $|\delta v_0| = 0.8$ 的两侧，违约端与另一端的摩擦需求相差近 8 倍，安全约束因而必须在着地角的上下两侧分别施加，且至少一侧须依赖当前状态。
+
+\subsubsection{ADFC-MPC 的构造}
+
+由命题~\ref{prop:salt}，离地角的灵敏度必须以完整 $E_s$ 计算。实测 $\nabla_{\xi_{\mathrm{lo}}}\theta_{\mathrm{lo}} = [-1.904,\ 0.6120,\ 0,\ 0]^{\T}$、$\theta^{*}_{\mathrm{lo}} = -0.3110\,\mathrm{rad}$，沿等能量切向（$\delta h = -(v_x^{*}/g)\delta v$）投影得
+\begin{equation}
+\theta_{\mathrm{lo}}(k)\approx\theta^{*}_{\mathrm{lo}} + c_v\,\delta v_k + c_\alpha\,\delta\alpha_k,\qquad c_v = -0.4161,\quad c_\alpha = +1.8883,
+\label{eq:adfccoef}
+\end{equation}
+与中心差分吻合至 $1.55\times10^{-9}$。若改用固定最高点高度的偏导，$c_v$ 将变为 $-0.3577$，差异源于高度与速度沿流形的耦合。由于 $\theta^{*}_{\mathrm{lo}}<0$ 且 $c_\alpha>0$，增大着地角会使 $|\theta_{\mathrm{lo}}|$ 减小。要求 $|\theta_{\mathrm{lo}}|$ 与 $|\alpha_k|$ 均不超过 $\arctan\mu - \varepsilon_m$（安全裕度 $\varepsilon_m = 0.02\,\mathrm{rad}$），由 \eqref{eq:adfccoef} 解得双侧约束
+\begin{align}
+\alpha_k &\ge \alpha_{\min}(v_k,\mu) = \alpha^{*} + \frac{-(\arctan\mu - \varepsilon_m) - \theta^{*}_{\mathrm{lo}} - c_v\,\delta v_k}{c_\alpha}, \label{eq:amin}\\
+\alpha_k &\le \alpha_{\max}(\mu) = \arctan\mu - \varepsilon_m . \label{eq:amax}
+\end{align}
+下界随当前速度变化，上界为常数，这正是“非对称”与“动态”的确切含义。ADFC-MPC 在每一步求解
+\begin{equation}
+\min_{\{\delta\alpha_j\}}\ \tfrac12\,p_{\mathrm{DARE}}\,\delta v_{N_p}^2 + \tfrac12\sum_{j=0}^{N_p-1}\left(q\,\delta v_j^2 + r\,\delta\alpha_j^2\right)
+\quad\text{s.t.}\quad \delta v_{j+1} = a_P\delta v_j + b_P\delta\alpha_j,\ \ \alpha_{\min}(v_j,\mu)\le\alpha^{*}+\delta\alpha_j\le\alpha_{\max}(\mu),
+\label{eq:adfcmpc}
+\end{equation}
+并只执行首步控制。终端代价取 $p_{\mathrm{DARE}} = 10.09$，使无约束时 MPC 与无限时域 DLQR 精确一致（命题~\ref{prop:equiv}）；其余参数为 $N_p = 10$、$q = 10$、$r = 1$。
+
+\subsubsection{五策略对比}
+
+ADFC-MPC \eqref{eq:adfcmpc} 与四种基线对比：(1) 无约束 DLQR；(2) 静角饱和 DLQR，将 $\alpha_k$ 钳位到 $[-\arctan\mu + \varepsilon_m,\ \arctan\mu - \varepsilon_m]$；(3) 权重重整形 DLQR，$R$ 放大 20 倍（$K = -0.2931$，$\rho_{\mathrm{cl}} = 0.08060$）；(4) 静态锥约束 MPC，仅施加上述常数界。表~\ref{tab:five} 给出大加速（A 组）与大减速（B 组）两类代表工况的结果。
+
+\begin{table}[htbp]
+\centering
+\caption{五策略跨摩擦系数对比（12 步滚动；A 组 $\delta v_0 = -0.8$、\texttt{iso\_energy}，B 组 $\delta v_0 = +0.8$、\texttt{fixed\_apex}）}
+\label{tab:five}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}clccc@{\qquad}cccc@{}}
+\toprule
+& & \multicolumn{3}{c}{\textbf{A 组：大加速（离地打滑）}} & \multicolumn{4}{c}{\textbf{B 组：大减速（着地打滑）}}\\
+\cmidrule(lr){3-5}\cmidrule(lr){6-9}
+$\mu$ & \textbf{控制器} & 违约步 & $\max_t|F_x/F_z|$ & $J$ & 摔倒 & 违约步 & $\max_t|F_x/F_z|$ & $J$\\
+\midrule
+\multirow{5}{*}{$0.38$}
+ & (1) 无约束 DLQR & 2 & $0.5166$ & $7.137$ & 否 & 5 & $0.6205$ & $15.73$\\
+ & (2) 静角饱和 DLQR & 1 & $0.5166$ & $7.316$ & 是 & 2 & $0.5221$ & $16.31$\\
+ & (3) 权重重整形 DLQR & 2 & $0.4897$ & $6.831$ & 否 & 3 & $0.6069$ & $10.55$\\
+ & (4) 静态锥 MPC & 1 & $0.5166$ & $7.316$ & 是 & 2 & $0.5221$ & $16.31$\\
+ & (5) ADFC-MPC & \textbf{0} & $\mathbf{0.3367}$ & $7.957$ & 是 & 2 & $0.5311$ & $17.99$\\
+\midrule
+\multirow{5}{*}{$0.45$}
+ & (1) 无约束 DLQR & 1 & $0.5166$ & $7.137$ & 否 & 3 & $0.6205$ & $15.73$\\
+ & (2) 静角饱和 DLQR & 1 & $0.5166$ & $7.137$ & 否 & 0 & $0.4500$ & $14.51$\\
+ & (3) 权重重整形 DLQR & 1 & $0.4897$ & $6.831$ & 否 & 1 & $0.6069$ & $10.55$\\
+ & (4) 静态锥 MPC & 1 & $0.5166$ & $7.137$ & 否 & 0 & $0.4500$ & $14.51$\\
+ & (5) ADFC-MPC & \textbf{0} & $\mathbf{0.3598}$ & $\mathbf{6.857}$ & 否 & 0 & $\mathbf{0.4262}$ & $46.23$\\
+\midrule
+\multirow{5}{*}{$0.60$}
+ & (1) 无约束 DLQR & 0 & $0.5166$ & $7.137$ & 否 & 1 & $0.6205$ & $15.73$\\
+ & (2) 静角饱和 DLQR & 0 & $0.5166$ & $7.137$ & 否 & 0 & $0.6000$ & $10.80$\\
+ & (3) 权重重整形 DLQR & 0 & $0.4897$ & $6.831$ & 否 & 1 & $0.6069$ & $10.55$\\
+ & (4) 静态锥 MPC & 0 & $0.5166$ & $7.137$ & 否 & 0 & $0.6000$ & $10.80$\\
+ & (5) ADFC-MPC & 0 & $\mathbf{0.4642}$ & $\mathbf{6.623}$ & 否 & 0 & $\mathbf{0.5731}$ & $\mathbf{7.532}$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+在离地打滑支（A 组）上，ADFC-MPC 是唯一实现零违约的策略。$\mu = 0.38$ 与 $0.45$ 时，四种基线的摩擦比峰值均停留在 $0.4897$--$0.5166$；静角饱和与静态锥 MPC 几乎不起作用，因为违约发生在它们并不监视的离地端。ADFC-MPC 将峰值压至 $0.3367$ 与 $0.3598$，且 $\mu = 0.45$ 时代价 $6.857$ 低于无约束 DLQR 的 $7.137$，说明避免打滑与跟踪性能在此并不冲突；$\mu = 0.60$ 时各策略均无违约，ADFC-MPC 仍取得最低的代价与摩擦比。
+
+在着地打滑支（B 组）上，静态约束已能保证可行，ADFC-MPC 在 $\mu = 0.45$、$0.60$ 时同样零违约且摩擦比峰值最低，$\mu = 0.60$ 时代价亦最低（$7.532$）。$\mu = 0.38$ 时三种约束类策略均在第 2 步摔倒，其原因在于可行域为空：大减速要求着地角高于中性着地角，而此时 $\arctan\mu - \varepsilon_m = 19.66^\circ$ 已低于该工况所需的中性着地角。无约束 DLQR 虽未摔倒，但 5/12 步持续打滑，在真实机器人上等同于失控。
+
+安全裕度 $\varepsilon_m$ 的代价取决于工况（表~\ref{tab:margin}）。定义减速权限为 $\alpha_{\max}(\mu) - \alpha_{\mathrm{neutral}}$，其中 $\alpha_{\mathrm{neutral}}$ 为使 $v_{k+1} = v_k$ 的中性着地角。大加速工况的减速权限为 $11.19^\circ$--$13.20^\circ$，裕度由 $0.005$ 增至 $0.04\,\mathrm{rad}$ 仅使代价上升 $6.2\%$；大减速工况（$v_{x,0} = 2.8\,\mathrm{m/s}$）的中性着地角 $23.04^\circ$ 已接近 $\arctan\mu = 24.23^\circ$，减速权限不足 $1^\circ$，裕度每增加 $0.01\,\mathrm{rad}$ 便消耗约 $0.573^\circ$ 的权限，裕度达 $0.04\,\mathrm{rad}$ 时权限为负、可行域为空。这是摩擦锥在高速减速工况下的固有物理紧度：任何控制器均无法在 $\mu = 0.45$、$v_x = 2.8\,\mathrm{m/s}$ 下不打滑地大幅减速。据此本文取 $\varepsilon_m = 0.02\,\mathrm{rad}$ 作为默认值，它在加速支上几乎不增加代价，在减速支上仍保有可行性。
+
+\begin{table}[htbp]
+\centering
+\caption{ADFC 安全裕度敏感性扫描（$\mu = 0.45$）}
+\label{tab:margin}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}cccccccc@{}}
+\toprule
+$\delta v_0$ & $\varepsilon_m/\mathrm{rad}$ & $\alpha_{\max}/{}^\circ$ & $\alpha_{\mathrm{neutral}}/{}^\circ$ & 减速权限$/{}^\circ$ & 违约步 & $\max\mu$ & $J$\\
+\midrule
+\multirow{4}{*}{$-0.8$} & $0.005$ & $23.94$ & $10.74$ & $13.20$ & 0 & $0.3731$ & $6.707$\\
+ & $0.010$ & $23.65$ & $10.74$ & $12.91$ & 0 & $0.3687$ & $6.752$\\
+ & $0.020$ & $23.08$ & $10.74$ & $12.34$ & 0 & $0.3598$ & $6.857$\\
+ & $0.040$ & $21.94$ & $10.74$ & $11.19$ & 0 & $0.3663$ & $7.123$\\
+\midrule
+\multirow{4}{*}{$+0.8$} & $0.005$ & $23.94$ & $23.04$ & $0.9025$ & 0 & $0.4440$ & $15.54$\\
+ & $0.010$ & $23.65$ & $23.04$ & $0.6160$ & 0 & $0.4380$ & $18.72$\\
+ & $0.020$ & $23.08$ & $23.04$ & $0.0430$ & 0 & $0.4262$ & $46.23$\\
+ & $0.040$ & $21.94$ & $23.04$ & $-1.103$ & 4 & $0.4970$ & $38.37$（摔倒）\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.96\textwidth]{fig07_friction_cone_adfc_mpc_L2b.png}
+\caption{摩擦锥约束下的离地蹬伸打滑机理与 ADFC-MPC 对比（2$\times$2 组合图）。(a) 大加速工况（$\delta v_0 = -0.8\,\mathrm{m/s}$，$\mu = 0.45$）下五种策略单个支撑相内的连续时间摩擦比 $|F_x(t)/F_z(t)|$：无约束、静角饱和与静态锥 MPC 触地时仅 $0.06675$，离地瞬间越过 $\mu = 0.45$ 达 $0.5166$，ADFC-MPC 全程低于 $0.3598$；(b) 五种策略在非线性 SLIP 上的水平速度轨迹（ADFC-MPC 以较平缓的两步加速实现零违约，代价 $6.857 < 7.137$）；(c) 逐步峰值摩擦比与摩擦上限 $\mu = 0.45$ 的对比；(d) $\mu\in\{0.38,0.45,0.60\}$ 下的违约步数（左轴柱状）与累积代价（右轴菱形），ADFC-MPC 在全部 $\mu$ 下零违约，$\mu\ge0.45$ 时代价亦低于无约束基线。}
+\label{fig:f07}
+\end{figure}
+
+图~\ref{fig:f07} 为上述结论提供了连续时间层面的证据。面板 (a) 中三种基线的摩擦比曲线在触地时远低于上限，却在离地前瞬间越界，直接证实静态着地角约束无法感知离地打滑；权重重整形将峰值压至 $0.4897$ 但仍越界；ADFC-MPC 借助随速度抬升的下界 $\alpha_{\min}(v_k,\mu)$ 将全程峰值控制在 $0.3598$ 以内。值得强调的是，该下界的作用方向与直觉相反：大加速时需增大而非减小着地角，这正是第~\ref{sec:audit}~节诊断三所纠正的反向缩角逻辑。面板 (b)(c) 显示 ADFC-MPC 以更平缓的两步加速避免了无约束基线首步过调至 $2.25\,\mathrm{m/s}$ 的现象。面板 (d) 汇总了跨摩擦系数的对比：在 $\mu = 0.38$ 这一仅略高于标称需求 $0.3214$ 的湿滑地面上，零违约以代价由 $7.137$ 升至 $7.957$ 为物理对价；在 $\mu\ge0.45$ 的常规地面上，ADFC-MPC 同时实现零违约与更低代价。
+
+% ======================================================================
+\section{约束 LQR 与 MPC 的关系及地形扰动下的主动能量调节}
+\label{sec:L3}
+% ======================================================================
+
+\subsection{L3(2)：约束 LQR 与 MPC 的关系}
+\label{sec:equiv}
+
+\begin{proposition}[终端代价取 DARE 解时的 MPC--LQR 等价性]
+\label{prop:equiv}
+若 MPC 的终端权重取 $P_f = P_{\mathrm{DARE}}$，则对任意预测时域 $N_p\ge1$，无约束 MPC 的首步控制律与无限时域 DLQR 完全相同\cite{rawlings2017}。
+\end{proposition}
+
+\begin{proof}
+由命题~\ref{prop:pmp}，有限时域最优解由反向 Riccati 递推 \eqref{eq:riccati} 给出，且以 $P_{N_p} = P_f$ 为初值。$P_f = P_{\mathrm{DARE}}$ 是 \eqref{eq:riccati} 的不动点，故 $P_k\equiv P_{\mathrm{DARE}}$，首步增益 $K_0 = K_{\mathrm{DARE}}$。
+\end{proof}
+
+表~\ref{tab:equiv} 在 $N_p\in\{1,2,3,5,10,15,20\}$ 上确认了命题~\ref{prop:equiv}：取 $P_f = P_{\mathrm{DARE}}$ 时首步控制量、首步增益与 $P_0$ 与 DLQR 的偏差均严格为零；取 $P_f = Q$ 时截断误差按 $\rho_{\mathrm{cl}}^{2N_p}$ 衰减，由于 $\rho_{\mathrm{cl}} = 0.004907$ 极小，$N_p = 3$ 时偏差已降至 $2.14\times10^{-15}$，$N_p\ge5$ 时精确为零。该等价性的工程含义是，无约束 MPC 只是重算 LQR，其价值完全在于处理约束；同时，取 $P_f = P_{\mathrm{DARE}}$ 可用最短的预测时域获得与无限时域等价的性能，从而降低在线计算量。
+
+\begin{table}[htbp]
+\centering
+\caption{无约束 MPC 首步控制量与 DLQR 的偏差（$\delta v_0 = -0.5\,\mathrm{m/s}$，$u_0^{\mathrm{DLQR}} = 0.1527$）}
+\label{tab:equiv}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lccccccc@{}}
+\toprule
+$N_p$ & 1 & 2 & 3 & 5 & 10 & 15 & 20\\
+\midrule
+$|u_0 - u_0^{\mathrm{DLQR}}|$，$P_f = P_{\mathrm{DARE}}$ & 0 & 0 & 0 & 0 & 0 & 0 & 0\\
+$|u_0 - u_0^{\mathrm{DLQR}}|$，$P_f = Q$ & $3.71\times10^{-6}$ & $8.94\times10^{-11}$ & $2.14\times10^{-15}$ & 0 & 0 & 0 & 0\\
+$|J - J_{\mathrm{DLQR}}|$，$P_f = Q$ & $2.84\times10^{-7}$ & $6.84\times10^{-12}$ & 0 & 0 & 0 & 0 & 0\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+有约束情形下，本文在 \texttt{iso\_energy} 场景沿 $\delta v_0$ 轴测定吸引域：13 点粗扫 $\delta v_0\in[-1.2,\,+0.6]$，每侧再作 6 次二分细化；判据为 10 步内不摔倒且全程 $\max_t|F_x/F_z|\le\mu$，另以末端 $|\delta v|\le0.15\,\mathrm{m/s}$ 的严格收敛判据复核，两种判据在全部 $N_p$ 上给出相同的边界（表~\ref{tab:roa}）。
+
+\begin{table}[htbp]
+\centering
+\caption{有约束吸引域与实时性对比（$\mu = 0.45$，$\varepsilon_m = 0.02\,\mathrm{rad}$）}
+\label{tab:roa}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}cccccc@{}}
+\toprule
+$N_p$ & \textbf{基线吸引域}$^{\dagger}$ & \textbf{ADFC-MPC 吸引域} & \textbf{宽度（基线 $\to$ ADFC）} & \textbf{宽度增益} & \textbf{单步耗时 / ms}$^{\ddagger}$\\
+\midrule
+1  & $[-0.5789,\ +0.6000]$ & $[-1.200,\ +0.5883]$ & $1.179\to1.788$ & $+51.7\%$ & $4.903$ / $5.087$ / $16.46$\\
+5  & $[-0.5789,\ +0.6000]$ & $[-1.200,\ +0.5883]$ & $1.179\to1.788$ & $+51.7\%$ & $4.956$ / $5.129$ / $16.44$\\
+10 & $[-0.5789,\ +0.6000]$ & $[-0.9539,\ +0.5883]$ & $1.179\to1.542$ & $+30.8\%$ & $4.948$ / $5.123$ / $16.92$\\
+20 & $[-0.5789,\ +0.6000]$ & $[-0.9516,\ +0.5883]$ & $1.179\to1.540$ & $+30.6\%$ & $5.022$ / $6.278$ / $17.89$\\
+\midrule
+\multicolumn{6}{@{}p{0.97\textwidth}}{$^{\dagger}$ 静角饱和 DLQR 与静态锥 MPC（$P_f = Q$）的吸引域完全相同；二者在 $\delta v_0 = -0.8$ 工况违约 1 步、$\max\mu = 0.5166$、$J = 7.130$，ADFC-MPC 为 0 步、$0.3598$、$6.850$。基线上界受扫描区间右端点限制：$\delta v_0>0.6$ 时等能量初态已无腾空相。$^{\ddagger}$ 依次为静角饱和 DLQR / 静态锥 MPC / ADFC-MPC。}\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+表~\ref{tab:roa} 支持三项结论。第一，ADFC-MPC 在 $N_p\le5$ 时将无违约吸引域由 $1.179\,\mathrm{m/s}$ 拓宽至 $1.788\,\mathrm{m/s}$（$+51.7\%$），其中加速侧下界达到扫描区间端点 $-1.200\,\mathrm{m/s}$，故该值是保守估计；$N_p = 10$、$20$ 时增益为 $+30.8\%$ 与 $+30.6\%$，长时域下对远期状态的保守预测略微收紧了下界，结合命题~\ref{prop:equiv}，短预测时域已经足够。第二，零违约并未以牺牲性能为代价，ADFC-MPC 的闭环代价 $6.850$ 低于基线的 $7.130$。第三，ADFC-MPC 的单步求解耗时为 $16.44$--$17.89\,\mathrm{ms}$（未优化的 Python 实现），仅占步态周期 $455.9\,\mathrm{ms}$ 的 $3.6\%$--$3.9\%$，实时裕量约 25 倍。
+
+\subsubsection{约束 QP 子问题的求解器交叉验证}
+\label{sec:boxqp}
+
+盒约束 MPC 子问题经稠密化后为 $\min_U\tfrac12U^{\T}HU + f^{\T}U$。本文以两族不同的算法交叉求解：SciPy 的 SLSQP（有效集类）与手写 FISTA\cite{beck2009}加有效集 Newton 抛光（一阶加速梯度类），并以 KKT 残差作为最优性证据\cite{boyd2004}（表~\ref{tab:boxqp}）。
+
+\begin{table}[htbp]
+\centering
+\caption{盒约束 QP 子问题的求解器交叉验证（$\mu = 0.45$，$u\in[-0.2910,\ 0.1119]$）}
+\label{tab:boxqp}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}cccccccc@{}}
+\toprule
+$N_p$ & $\delta v_0$ & $\cond(H)$ & $|\Delta u_0|$ & $J_{\mathrm{SLSQP}}$ & $J_{\mathrm{FISTA}}$ & FISTA KKT 残差 & 激活约束（SLSQP / FISTA）\\
+\midrule
+5  & $-0.8$ & $2.347\times10^{3}$ & $6.86\times10^{-15}$ & $3.230$ & $3.230$ & $9.09\times10^{-13}$ & 0 / 0\\
+5  & $+0.8$ & $2.347\times10^{3}$ & $0$ & $29.51$ & $29.51$ & $0$ & 5 / 5\\
+10 & $-0.8$ & $1.449\times10^{6}$ & $0$ & $3.230$ & $3.230$ & $1.86\times10^{-9}$ & 0 / 0\\
+10 & $+0.8$ & $1.449\times10^{6}$ & $0$ & $4.351\times10^{5}$ & $\mathbf{1539}$ & $0$ & 1 / 10\\
+20 & $-0.8$ & $4.890\times10^{11}$ & $6.03\times10^{-4}$ & $\mathbf{3.2300}$ & $3.2302$ & $9.77\times10^{-4}$ & 0 / 0\\
+20 & $+0.8$ & $4.890\times10^{11}$ & $0$ & $4.260\times10^{8}$ & $4.260\times10^{8}$ & $0$ & 20 / 20\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+两族算法下发的首步控制量 $u_0$ 在全部算例上一致至 $10^{-4}$ 以内，其中 5/6 一致至 $10^{-12}$ 以下，因此不影响任何闭环结论；但二者在最优值上出现两处互补的分歧。$N_p = 10$、$\delta v_0 = +0.8$ 时全时域输入均被上界饱和，SLSQP 仅识别出 1 个激活约束并停于 $J = 4.351\times10^{5}$，FISTA 加有效集抛光识别出全部 10 个激活约束，找到 $J = 1539$ 的角点最优解，KKT 残差为零，两者相差约 283 倍。$N_p = 20$、$\delta v_0 = -0.8$ 时 $\cond(H) = 4.890\times10^{11}$ 已接近双精度极限，一阶方法的 KKT 残差停在 $9.77\times10^{-4}$，SLSQP 的代价略低（相对差 $3.8\times10^{-5}$）。有效集类在大量约束激活时可能过早停机，一阶类在极端病态时精度受限，因此并行运行两族求解器并按代价取优是一种低成本的工程保障。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.96\textwidth]{fig08_constrained_lqr_vs_mpc_L3_2.png}
+\caption{约束 LQR 与 MPC 的关系（1$\times$3 组合图）。(a) 终端权重的作用：无约束时 $P_f = P_{\mathrm{DARE}}$ 的首步控制误差对全部 $N_p\ge1$ 恒为零，$P_f = Q$ 时按 $\rho_{\mathrm{cl}}^{2N_p}$ 衰减；右轴为有约束闭环代价（ADFC-MPC 低于静态锥 MPC）；(b) $\mu = 0.45$ 下的无违约吸引域：静角饱和 DLQR 与静态锥 MPC 均为 $[-0.5789,\,+0.6000]$（宽 $1.179\,\mathrm{m/s}$），ADFC-MPC 为 $[-1.200,\,+0.5883]$（宽 $1.788\,\mathrm{m/s}$，$+51.7\%$）；(c) 单步在线求解耗时随 $N_p$ 的变化及其与步态周期 $T_{\mathrm{step}} = 455.9\,\mathrm{ms}$ 的对比（$N_p = 20$ 时 ADFC-MPC 为 $17.89\,\mathrm{ms}$，占 $3.9\%$）。}
+\label{fig:f08}
+\end{figure}
+
+图~\ref{fig:f08} 对应本小节的三项结论。面板 (a) 以对数纵轴验证命题~\ref{prop:equiv}：$P_f = Q$ 的截断误差在 $N_p = 1,2,3$ 处由 $3.71\times10^{-6}$ 陡降至 $2.14\times10^{-15}$，斜率约为 $\log_{10}\rho_{\mathrm{cl}}^{2} = -4.62$ 每步。面板 (b) 显示基线在 $\delta v_0 = -0.5789\,\mathrm{m/s}$ 即发生离地打滑，而 ADFC-MPC 将安全边界推进至扫描下界。面板 (c) 将实时性置于真实步态时间尺度上考察，步态层落脚点规划拥有充裕的在线优化窗口。
+
+\subsection{L3(3)：地形扰动下的主动能量调节}
+\label{sec:terrain}
+
+\subsubsection{被动 SLIP 的能量不可控边界}
+
+命题~\ref{prop:energy} 指出落脚点无法改变系统总能量。当地面高度突变时，这一限制转化为永久的稳态高度误差。
+
+\begin{proposition}[地形台阶下单输入 SLIP 的残余高度误差]
+\label{prop:terrain}
+设地面在某一步下降 $|\Delta y_g|$，则相对新地面的总机械能被永久抬高 $mg|\Delta y_g|$。由于 $w_E^{\T}B_P = 0$，任何仅调节着地角的控制律均无法消除这一偏移，闭环被锁定在偏移流形 $E' = E^{*} + mg|\Delta y_g|$ 上，相对最高点高度残留约 $|\Delta y_g|$ 的稳态误差。
+\end{proposition}
+
+实测（$\Delta y_g = -0.05\,\mathrm{m}$，第 3 步发生，共 20 步）确认了命题~\ref{prop:terrain}：台阶后被动闭环的能量偏移在每一步均等于 $4.905\,\mathrm{J}$，相对高度误差稳定在 $+0.05545\,\mathrm{m}$、速度偏差 $-0.02691\,\mathrm{m/s}$。残余高度略高于 $0.05\,\mathrm{m}$，是因为比例律仅在 $\delta v = 0$ 时给出零控制，而 $(y^{*} + 0.05,\,v_x^{*})$ 并非偏移流形上的不动点；闭环实际收敛到同一流形上的另一不动点 $(+0.05545,\,-0.02691)$，其能量偏移恒为 $4.905\,\mathrm{J}$，说明能量方向不可控这一结论是精确的。
+
+\subsubsection{蹬伸刚度调制双输入 SLIP}
+
+本文在 \eqref{eq:stance} 中引入支撑相刚度调制 $\Delta k$ 作为第二输入，物理上对应串联弹性执行器在蹬伸段的主动做功。线性化后得到双输入系统
+\begin{equation}
+\delta z_{k+1} = A_P\,\delta z_k + B_{\mathrm{act}}\begin{bmatrix}\delta\alpha_k\\ \delta k_k\end{bmatrix},\qquad
+B_{\mathrm{act}} = \begin{bmatrix}1.257 & 6.149\times10^{-5}\\ -6.167 & -5.340\times10^{-6}\end{bmatrix},
+\label{eq:actmodel}
+\end{equation}
+其第二列为 $\partial P/\partial(\Delta k)$（单位为每 $\mathrm{N/m}$），变分计算与中心差分的相对误差为 $5.42\times10^{-9}$。新输入列在能量方向上的投影为
+\begin{equation}
+w_E^{\T}B_{\Delta k} = \tfrac12\left(l_0 - l_{\min}\right)^2 = 5.925,
+\label{eq:wEBdk}
+\end{equation}
+数值与解析式之差为 $9.75\times10^{-12}$。该式的物理含义是：刚度每增加 $1\,\mathrm{N/m}$，弹簧在一次压缩—回弹循环中额外存储并释放 $\tfrac12(l_0 - l_{\min})^2$ 焦耳的能量。由 \eqref{eq:wEBdk}，能量方向被打开，系统 \eqref{eq:actmodel} 的可控性矩阵 $[B_{\mathrm{act}},\ A_PB_{\mathrm{act}}]$ 秩为 2（奇异值 $13.45$ 与 $0.08369$），两步 Gramian 的特征值为 $7.004\times10^{-3}$ 与 $180.8$，系统完全可控。
+
+两个输入通道在等能量流形的法向与切向上近似正交（表~\ref{tab:decouple}）。着地角通道在法向上的占比为 $2.17\times10^{-14}$，是只能在给定能量下重新分配高度与速度的保守输入；刚度通道的法向占比为 $95.89\%$，是主要改变总能量的做功输入。这一近正交结构使双输入 LQR 的设计十分清晰：取 $Q = \diag(100,10)$、$R = I_2$、$|\Delta k|\le800\,\mathrm{N/m}$（标称刚度的 $20\%$），三套求解器的 DARE 残差均不超过 $2.37\times10^{-13}$，闭环谱半径为 $0.6051$。
+
+\begin{table}[htbp]
+\centering
+\caption{双输入通道在等能量流形法向 $\hat n_E = [0.9798,\ 0.1998]^{\T}$ 与切向 $\hat t_E$ 上的分解}
+\label{tab:decouple}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lccc@{}}
+\toprule
+\textbf{输入通道} & \textbf{法向分量} & \textbf{切向分量} & \textbf{法向占比}\\
+\midrule
+$\delta\alpha$（着地角，保守输入） & $-1.37\times10^{-13}$ & $-6.293$ & $2.17\times10^{-14}$\\
+$\delta k$（刚度调制，做功输入） & $0.05918$ & $-0.01751$ & $95.89\%$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsubsection{台阶下跌与随机起伏地形实验}
+
+表~\ref{tab:terrain} 给出两组实验的结果。单台阶下跌（$\Delta y_g = -0.05\,\mathrm{m}$）后，双输入控制器在首个支撑相即施加 $\Delta k = -326.8\,\mathrm{N/m}$，以降低刚度耗散多余势能，能量偏移由 $4.905\,\mathrm{J}$ 降至 $2.417\,\mathrm{J}$ 并随后指数收敛到零；末端高度误差降至 $7.78\times10^{-6}\,\mathrm{m}$，约为被动方案残余误差的 $1/7000$，峰值刚度调制仅占限幅的 $40.9\%$。随机起伏地形实验取逐步独立同分布的 $\Delta y_g\sim\mathcal{U}[-0.03,\,+0.03]\,\mathrm{m}$，在 20 次 Monte Carlo 试验中，双输入方案的成功率由 $90\%$ 提升至 $100\%$，高度 RMSE 均值降低 $52.16\%$，最大能量漂移均值降低 $40.55\%$。
+
+\begin{table}[htbp]
+\centering
+\caption{地形扰动实验：被动单输入与主动双输入的对比}
+\label{tab:terrain}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lccc@{}}
+\toprule
+\textbf{指标} & \textbf{被动单输入（$\alpha$）} & \textbf{主动双输入（$\alpha + \Delta k$）} & \textbf{变化}\\
+\midrule
+\multicolumn{4}{@{}l}{\itshape (a) 单台阶下跌 $\Delta y_g = -0.05\,\mathrm{m}$（20 步）}\\
+末端高度误差 / m & $+0.05545$ & $7.78\times10^{-6}$ & $-99.99\%$\\
+末端速度误差 / (m/s) & $-0.02691$ & $1.59\times10^{-5}$ & $-99.94\%$\\
+后 10 步高度 RMSE / m & $0.05545$ & $2.86\times10^{-4}$ & $-99.49\%$\\
+全程高度 RMSE / m & $0.04994$ & $0.01290$ & $-74.17\%$\\
+台阶后能量偏移 / J & $4.905$（恒定） & $4.905\to2.417\to\cdots\to0$ & 指数消除\\
+$\max|\Delta k|$ / (N/m) & $0$ & $326.8$ & 限幅的 $40.9\%$\\
+\midrule
+\multicolumn{4}{@{}l}{\itshape (b) 随机起伏地形 20 组 Monte Carlo（种子 \texttt{20261215}）}\\
+成功率 & $90\%$（18/20） & $100\%$（20/20） & $+10$ 个百分点\\
+高度 RMSE 均值 / m & $0.04384$ & $0.02097$ & $-52.16\%$\\
+速度 RMSE 均值 / (m/s) & $0.02302$ & $0.02056$ & $-10.66\%$\\
+最大能量漂移均值 / J & $7.171$ & $4.263$ & $-40.55\%$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.96\textwidth]{fig09_terrain_step_active_energy_L3_3.png}
+\caption{地形扰动下被动 SLIP 的能量不可控边界与主动刚度调制（2$\times$2 组合图）。(a) 第 3 步单台阶下跌 $\Delta y_g = -0.05\,\mathrm{m}$ 后的水平速度 $v_{x,k}$：被动方案残留 $-0.02691\,\mathrm{m/s}$，主动双输入收敛至 $1.59\times10^{-5}\,\mathrm{m/s}$；(b) 相对最高点高度偏差 $\Delta y_{a,k}$（左轴）与机械能偏移 $\Delta E_k$（右轴）：被动方案锁定在 $+0.05545\,\mathrm{m}$ 与 $+4.905\,\mathrm{J} = mg|\Delta y_g|$，主动方案指数归零；(c) 相平面 $(y_a,v_x)$ 轨迹与 $\alpha$、$\Delta k$ 通道的正交解耦几何：被动轨迹锁定在偏移能面 $E' = E^{*} + 4.905\,\mathrm{J}$ 上，主动方案经近法向通道 $\mathbf{b}_{\Delta k}$（法向占比 $95.89\%$）跨越能面回到标称不动点；(d) 随机起伏地形 20 组 Monte Carlo 的四项指标：成功率 $90\%\to100\%$、高度 RMSE $-52.16\%$、速度 RMSE $-10.66\%$、最大能量漂移 $-40.55\%$。}
+\label{fig:f09}
+\end{figure}
+
+图~\ref{fig:f09} 构成本节的实证闭环。面板 (a)(b) 以时域波形印证命题~\ref{prop:terrain}：台阶后被动方案的能量偏移连续 17 步保持 $4.905\,\mathrm{J}$ 不变，这是单位圆不可控模态最直接的物理表现；主动方案按 $\rho(A_{\mathrm{cl}}) = 0.6051$ 将高度、速度与能量偏移同步归零。面板 (c) 从几何上解释了这一效率：着地角通道 $\mathbf{b}_\alpha$ 严格相切于等能量抛物线，刚度通道 $\mathbf{b}_{\Delta k}$ 近乎垂直穿越能面，沿不可控方向定向补充执行器使双输入系统获得良好的可控性。面板 (d) 中速度 RMSE 的降幅（$10.66\%$）明显小于高度 RMSE（$52.16\%$），与表~\ref{tab:decouple} 揭示的两通道分工一致。
+
+% ======================================================================
+\section{方法对照小案例：离散时间 LQR 与连续化误差}
+\label{sec:minicase}
+% ======================================================================
+
+本节在与前文相同的二维 SLIP-LIP 上比较两条常见的设计路线：(P1) 在连续时间求解 CARE 得到 $K_c$，再以零阶保持按周期 $T_s$ 部署；(P2) 先按 $T_s$ 精确离散化，再求解 DARE 得到 $K_d(T_s)$\cite{anderson1990}。
+
+\subsection{问题设定与失稳临界采样周期}
+
+被控对象为 \eqref{eq:AdBd} 对应的连续 LIP，$\omega^2 = 23.18\,\mathrm{s^{-2}}$，$Q_c = \diag(10,2)$，$R_c = 1$。连续 CARE 的解与增益为
+\begin{equation}
+P_c = \begin{bmatrix}5.108 & 0.1862\\ 0.1862 & 0.06644\end{bmatrix},\qquad
+K_c = R_c^{-1}B_c^{\T}P_c = \begin{bmatrix}-4.317 & -1.540\end{bmatrix},
+\label{eq:Kc}
+\end{equation}
+CARE 残差为 $3.04\times10^{-14}$，连续闭环极点 $\{-2.302,\ -33.41\}$ 严格位于左半平面。离散权重按 $Q_d = Q_cT_s$、$R_d = R_cT_s$ 缩放，仿真时长 $3.0\,\mathrm{s}$，初态 $x_0 = [0.05,\ 0.5]^{\T}$。路线 (P1) 以 \eqref{eq:Kc} 的增益部署，闭环矩阵为 $A_d(T_s) - B_d(T_s)K_c$，以 Brent 法求解 $\rho(A_d - B_dK_c) = 1$ 得
+\begin{equation}
+T_{s,\mathrm{crit}} = 0.05635\,\mathrm{s},\qquad \omega T_{s,\mathrm{crit}} = 0.2713,\qquad
+T_{s,\mathrm{crit}}/T_{\mathrm{st}} = 0.3422,\qquad T_{s,\mathrm{crit}}/T_{\mathrm{step}} = 0.1236 .
+\label{eq:Tscrit}
+\end{equation}
+相比之下，路线 (P2) 在全部 40 个测试点（$T_s\in[0.005,\,0.45]\,\mathrm{s}$）上均保持 $\rho<1$，谱半径区间为 $[0.4477,\ 0.9886]$，DARE 残差不超过 $1.11\times10^{-15}$。
+
+\begin{table}[htbp]
+\centering
+\caption{连续增益 ZOH 部署（P1）与精确离散 DARE（P2）的 40 点扫描关键节点}
+\label{tab:minicase}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}ccccccc@{}}
+\toprule
+$T_s/\mathrm{s}$ & $\omega T_s$ & $\rho_{\mathrm{P1}}$ & $\rho_{\mathrm{P2}}$ & $J_{\mathrm{P1}}$ & $J_{\mathrm{P2}}^{*}$ & \textbf{相对代价恶化}\\
+\midrule
+$0.005000$ & $0.02407$ & $0.9885$ & $0.9886$ & $0.04020$ & $0.04009$ & $+0.27\%$\\
+$0.01641$ & $0.07901$ & $0.9628$ & $0.9629$ & $0.04570$ & $0.04393$ & $+4.03\%$\\
+$0.02782$ & $0.1340$ & $0.9376$ & $0.9380$ & $0.05677$ & $0.04860$ & $+16.80\%$\\
+$0.03923$ & $0.1889$ & $0.9130$ & $0.9138$ & $0.08435$ & $0.05398$ & $+56.28\%$\\
+$0.05064$ & $0.2438$ & $0.8889$ & $0.8904$ & $0.2270$ & $0.05993$ & $+278.7\%$\\
+\midrule
+\multicolumn{7}{@{}c}{\itshape 临界点 $T_{s,\mathrm{crit}} = 0.05635\,\mathrm{s}$（$\omega T_s = 0.2713$）}\\
+\midrule
+$0.06205$ & $0.2988$ & $1.219$ & $0.8676$ & $3.687\times10^{7}$ & $0.06634$ & $5.56\times10^{8}$ 倍\\
+$0.09628$ & $0.4636$ & $2.615$ & $0.8036$ & $2.045\times10^{24}$ & $0.08749$ & $2.34\times10^{25}$ 倍\\
+$0.1533$ & $0.7383$ & $5.349$ & $0.7109$ & $1.173\times10^{27}$ & $0.1266$ & $9.27\times10^{27}$ 倍\\
+$0.3017$ & $1.452$ & $16.41$ & $0.5414$ & $3.330\times10^{21}$ & $0.2386$ & $1.40\times10^{22}$ 倍\\
+$0.4500$ & $2.167$ & $38.29$ & $0.4477$ & $6.481\times10^{18}$ & $0.3576$ & $1.81\times10^{19}$ 倍\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsection{三阶段现象}
+
+表~\ref{tab:minicase} 揭示了三个阶段，其中中间阶段最具工程警示意义。
+
+在 $T_s\ll T_{s,\mathrm{crit}}$ 的第一阶段，两条路线实质等价。$T_s = 0.005\,\mathrm{s}$ 时两者谱半径仅差 $1.6\times10^{-5}$，代价相差 $0.27\%$，印证了权重正确缩放时 $K_d(T_s)\to K_c$ 的经典结论。此时 $K_d = [-4.034,\ -1.419]$ 与 $K_c$ 的分量相对差为 $6.56\%$ 与 $7.86\%$，而代价仅差 $0.27\%$，说明 LQR 代价在最优点附近对增益扰动二阶不敏感。
+
+在 $T_s$ 接近但未越过 $T_{s,\mathrm{crit}}$ 的第二阶段，闭环仍然稳定而性能已显著恶化。$T_s = 0.05064\,\mathrm{s}$（约 $0.90\,T_{s,\mathrm{crit}}$）时 $\rho_{\mathrm{P1}} = 0.8889 < 1$，仅检查稳定性的验收会判定合格，但代价已恶化 $278.7\%$；沿扫描序列，每增加约 $0.011\,\mathrm{s}$，恶化幅度放大 3--5 倍。时域上 P1 的速度分量呈符号交替振荡（$0.5\to-0.5809\to0.2631\to-0.3591\to0.1314$），峰值超过初值；P2 则平滑衰减（$0.5\to-0.00996\to-0.1076\to-0.1173$）。这种振荡而不发散的行为，是零阶保持部署将极点推向负实轴的典型征兆。
+
+在 $T_s>T_{s,\mathrm{crit}}$ 的第三阶段，P1 彻底发散。$\rho_{\mathrm{P1}}$ 越过临界值后立即升至 $1.219$，并在 $T_s = 0.45\,\mathrm{s}$ 时达到 $38.29$；$T_s = 0.2\,\mathrm{s}$ 时位置分量在 15 步内发散至 $-1.60\times10^{12}\,\mathrm{m}$，而 P2 收敛至 $1.85\times10^{-4}\,\mathrm{m}$。$J_{\mathrm{P1}}$ 在 $T_s\approx0.15\,\mathrm{s}$ 附近达到峰值后回落，这并非性能改善，而是固定仿真时长下步数 $T_{\mathrm{sim}}/T_s$ 减少、发散累积步数变少所致。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.96\textwidth]{fig10_minicase_a_care_vs_dare.png}
+\caption{方法对照小案例：连续 CARE 增益 ZOH 部署（P1）与精确离散 DARE（P2）（1$\times$3 组合图）。(a) 闭环谱半径 $\rho(A_d - B_dK)$ 随 $T_s$ 的变化：P1 于 $T_{s,\mathrm{crit}} = 0.05635\,\mathrm{s}$ 越过 $\rho = 1$ 并升至 $38.29$，P2 始终位于 $[0.4477,\ 0.9886]$；(b) 闭环极点随 $T_s$ 的迁移轨迹：P1 极点在 $T_s > 0.05635\,\mathrm{s}$ 后沿负实轴穿出单位圆（35 个采样点发生翻转振荡发散），P2 极点始终位于单位圆内；(c) 典型采样周期（$T_s = 0.0500\,\mathrm{s} < T_{s,\mathrm{crit}}$ 与 $T_s = 0.0764\,\mathrm{s} > T_{s,\mathrm{crit}}$）下的对数幅值时域响应与相对代价退化。}
+\label{fig:f10}
+\end{figure}
+
+图~\ref{fig:f10} 从三个角度呈现上述机理。面板 (a) 中两条路线的谱半径在临界点后分道扬镳：P1 固守连续增益，零阶保持引入的相位滞后导致过调；P2 的增益随 $T_s$ 自适应减小，在全区间保持稳定。面板 (b) 表明 P1 的主导极点沿负实轴穿越 $z = -1$，属于离散翻转型发散，与高增益采样反馈过调的物理机理一致。面板 (c) 与表~\ref{tab:minicase} 共同说明，稳定性边界显著滞后于性能边界：$T_s = 0.0500\,\mathrm{s}$ 时 P1 虽收敛但代价恶化接近三倍，越过临界值后（$T_s = 0.0764\,\mathrm{s}$，$\rho = 1.784$）位置响应在 $3\,\mathrm{s}$ 内发散至 $10^{7}$--$10^{9}$ 量级。
+
+基于上述定量结果，本文给出以下离散设计准则。
+\begin{enumerate}[leftmargin=2em,itemsep=1pt,topsep=2pt]
+\item 对含开环不稳定模态的对象，应优先采用精确离散 DARE。其求解成本与 CARE 相当，却在全部 $T_s$ 上保证闭环稳定且代价最优。
+\item 若必须沿用连续增益，应以无量纲量 $\omega T_s$ 作为判据。由 \eqref{eq:Tscrit}，本案例 $\omega T_{s,\mathrm{crit}} = 0.2713$，即采样周期不得超过不稳定时间常数 $1/\omega$ 的约 $27\%$，该判据可迁移到任意 $\omega$ 的 LIP/SLIP 系统。
+\item 性能裕度应显著严于稳定裕度。若要求代价恶化低于 $5\%$，须取 $\omega T_s\lesssim0.079$，即 $T_s\lesssim0.0164\,\mathrm{s}$，约为 $T_{s,\mathrm{crit}}$ 的 $29\%$。
+\item 验收时应同时报告 $\rho(T_s)$ 与 $J(T_s)/J^{*}(T_s)$，并按 $Q_d = Q_cT_s$、$R_d = R_cT_s$ 缩放权重；否则 $T_s\to0$ 时 $K_d$ 不收敛到 $K_c$，两条路线失去可比性。
+\end{enumerate}
+
+% ======================================================================
+\section{AI 使用记录、人工校验与错误诊断}
+\label{sec:ai}
+% ======================================================================
+
+\subsection{AI 使用定位与交互概览}
+
+本文的核心建模、手写与符号推导、ADFC-MPC 与主动刚度调制两项方法设计以及全部代码实现，均由本人独立主导完成。DeepSeek（DeepSeek-V4.1-Flash）仅用于前期思路调研与公式速查，共进行 5 组会话、18 个轮次的交互。每组会话遵循相同流程：以自然语言提出问题；对输出中的每一个公式与代码片段独立推导或运行复核，并对可疑之处设计针对性的数值实验；将发现的问题以具体反例回询，记录其回应后以本人方案为准实现。通过这一流程，本人甄别并修正了 AI 输出中的 7 项深层缺陷（E1--E7），其中 E6 与 E7 是在第二轮复核中进一步发现的。AI 生成的示例代码经审计后全部弃用，未进入本文代码库。完整对话记录保存于 \texttt{ai\_logs/deepseek\_conversations.json} 与 \texttt{ai\_logs/deepseek\_audit\_transcript.md}，结构化诊断记录见 \texttt{ai\_logs/error\_audit\_structured.json}。表~\ref{tab:ailog} 概括了各会话的使用环节与提示词。
+
+\begin{table}[htbp]
+\centering
+\caption{DeepSeek 交互概览（提示词为原文摘录，省略处以“……”标出）}
+\label{tab:ailog}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}p{0.05\textwidth}p{0.16\textwidth}p{0.60\textwidth}p{0.04\textwidth}p{0.06\textwidth}@{}}
+\toprule
+\textbf{会话} & \textbf{使用环节} & \textbf{提示词摘录} & \textbf{轮次} & \textbf{缺陷}\\
+\midrule
+S1 & 建模与周期轨道线性化（L1） & 首轮：“帮我理一下 slip 的动力学方程怎么写，然后怎么围绕周期轨道线性化得到离散状态矩阵 A 和 B……”\newline 质询：“无阻尼 slip 不是机械能严格守恒吗……A 和 B 是不是有一个特征值等于 1 的不可控模态？” & 4 & E1、E2\\
+\addlinespace[2pt]
+S2 & 解析 LQR 与退化极限（L2a） & “给定落脚时间 Ts，最小化水平速度偏差，推一下离散 lqr 的解析解……R 趋近于无穷大或者趋近于 0，增益 K 和闭环极点分别会怎么变” & 2 & E3\\
+\addlinespace[2pt]
+S3 & 采样时间与 Gramian（L1、L3-1） & 首轮：“Ts 具体该怎么定义，可控性 gramian 怎么算……”\newline 质询：“你表格里说 Ts 变大条件数会改善好像不对啊？……呈现 U 型曲线” & 4 & E4\\
+\addlinespace[2pt]
+S4 & 摩擦锥约束与实现（L2b） & 首轮：“帮我写一段 python 代码把无约束 lqr 和带摩擦锥约束的控制对比一下……”\newline 质询：“单腿无驱点足哪来的外推力啊……大加速时就算着地角没超 arctan(mu)，离地瞬间是不是也会……打滑？” & 4 & E5、E6\\
+\addlinespace[2pt]
+S5 & 双轨验证（通用要求） & 首轮：“把有限时域离散 lqr 的 pmp 必要条件、横截条件和直接法 qp 形式写出来……”\newline 质询：“N 取到 30 多步的时候打靶矩阵条件数直接飙到 1e15 以上，解完全崩了……” & 4 & E7\\
+\midrule
+\multicolumn{5}{@{}l}{合计 5 组会话、18 轮次，累计推理时长 $876.4\,\mathrm{s}$，甄别 7 项缺陷。}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{AI 输出—人工校验—修正结果对照}
+
+表~\ref{tab:audit} 列出全部 7 项缺陷，每项给出 AI 原始输出、人工校验依据与修正方案及数值验证。
+
+{\footnotesize
+\renewcommand{\arraystretch}{1.08}
+\begin{longtable}{@{}p{0.05\textwidth}p{0.25\textwidth}p{0.30\textwidth}p{0.32\textwidth}@{}}
+\caption{AI 输出—人工校验—修正结果对照表}\label{tab:audit}\\
+\toprule
+\textbf{编号} & \textbf{AI 原始输出} & \textbf{人工校验依据} & \textbf{修正方案与数值验证}\\
+\midrule
+\endfirsthead
+\multicolumn{4}{@{}l}{\small 表~\thetable（续）}\\
+\toprule
+\textbf{编号} & \textbf{AI 原始输出} & \textbf{人工校验依据} & \textbf{修正方案与数值验证}\\
+\midrule
+\endhead
+\midrule
+\multicolumn{4}{r@{}}{\small 续下页}\\
+\endfoot
+\bottomrule
+\endlastfoot
+E1 & 对无耗散 SLIP 取二维状态 $[h,v_x]$ 与单输入着地角，直接求解二维 DARE；并建议固定 $v_{*}$ 以二维打靶求解 $(h_{*},\theta_{*})$。
+& 守恒律给出 $w_E^{\T}A_P = w_E^{\T}$、$w_E^{\T}B_P = 0$，单位圆上存在不可控模态，$Q\succ0$ 时 DARE 无镇定解（命题~\ref{prop:energy}）；两个周期方程函数相关，二维打靶 Jacobian 恒奇异。
+& 一维打靶求 $\alpha^{*}$；沿等能量流形精确降维；需同时镇定高度时引入 $\Delta k$。实测 $|\lambda_1 - 1| = 4.00\times10^{-15}$，秩为 1；通用求解器静默返回残差 $1.005$ 的伪解；降维后四路 DARE 一致至 $1.78\times10^{-15}$。\\
+\addlinespace[3pt]
+E2 & 写出离地修正 $E_s$ 后，未加证明即称“若不做事件时间修正，可近似取 $E_s\approx\Phi$”。
+& $DE_s\equiv D\Phi$ 仅对 Apex 不变量成立，且需由 $Df_{\mathrm{lo}}\equiv0$ 证明；$\|E_s - \Phi\|_F = 4.410$ 为 $O(1)$ 量，离地角灵敏度不可省略修正（命题~\ref{prop:salt}）。
+& 区分 Apex 零化性质与四维离地量对完整 $E_s$ 的依赖。实测省略修正的离地角灵敏度偏差 $0.1529$（相对 $21.37\%$），完整 $E_s$ 与差分吻合至 $1.55\times10^{-9}$。\\
+\addlinespace[3pt]
+E3 & 在绝对坐标下推出二维 LIP 方程后，称“只保留速度行可近似取 $a = \cosh\omega T_s$、$b = -\omega\sinh\omega T_s$”。
+& 绝对坐标下速度行含不稳定位置耦合项，直接丢弃会导致误差发散；一维速度方程仅在控制量取随体相对落脚点时精确成立（注记~\ref{rem:lip}）。
+& 以相对落脚点重新推导并给出 Raibert 中性点展开 \eqref{eq:ustar}；SymPy 模块 3 的 10 项检验全部通过；精确 SLIP 降维律在非线性 SLIP 上 12/12 收敛。\\
+\addlinespace[3pt]
+E4 & 声称“$T_s$ 变大，$\lambda_{\min}$ 增大，条件数可能改善”；同时混用连续离散化与“每步规划一次”两种口径。
+& 不稳定模态使 Gramian 最大特征值随 $T_s$ 指数增长，条件数呈 U 型而非单调改善；三种时间尺度须明确区分（第~\ref{sec:timescales}~节）。
+& 区分 $\Delta t$、$T_s$、$T_{\mathrm{step}}$，按连续等价代价公平比较。实测谷底 $472.8$（$T_s = 0.03792\,\mathrm{s}$），右端放大 $2.61\times10^{9}$ 倍；$T_s = 0.02\,\mathrm{s}$ 时首步落脚偏移超出腿长。\\
+\addlinespace[3pt]
+E5 & 以“原地站立 $+$ 质心外加推力 $[u_x,u_z]$”的模型代替落脚点规划；弹簧力缺少单边条件；有效集枚举在 $r = 3$ 时构造超定奇异 KKT 系统。
+& 无驱点足无法施加任意质心外力；缺少单边条件会产生 $F_z<0$ 的拉地力；仅在离散步首检查摩擦锥无法保证支撑相全程不打滑。
+& 弃用该代码，基于单边弹簧混合 SLIP 重构五种策略。实测 5 策略 $\times$ 3 种 $\mu$ 共 60 个算例，逐步检查全支撑相连续摩擦比；$F_{z,\min} = 2.11\times10^{-13}\,\mathrm{N}\ge0$。\\
+\addlinespace[3pt]
+E6 & 第二轮修正中：触地高度硬编码为常数 0.90；检测到超锥时将着地角按比例缩向 0；固定步长 $0.002\,\mathrm{s}$ 无事件插值却以 $10^{-4}$ 作差分。
+& 固定触地高度使触地腿长 $\neq l_0$，凭空注入能量；离地打滑源于着地角过小，$\partial\theta_{\mathrm{lo}}/\partial\alpha = +1.8883>0$，缩小着地角反而加剧打滑；跨事件跳变污染差分导数。
+& 精确事件定位满足 $y_{\mathrm{td}} = l_0\cos\alpha$；施加方向正确的下界 $\alpha\ge\alpha_{\min}(v_k,\mu)$。实测 $\delta v_0 = -0.8$ 时四种基线均出现离地违约，ADFC-MPC 零违约、代价 $6.857<7.137$。\\
+\addlinespace[3pt]
+E7 & 建议对可逆 $A$ 用单次向前打靶，称“TPBVP 是线性的，Newton 基本一步收敛”；次轮附和“打靶矩阵条件数爆炸”的解释。
+& Hamilton 传递矩阵为辛矩阵，$\Phi = T^{N}$ 的条件数按 $\rho(T)^{2N}$ 增长，$A$ 可逆不能缓解；$\cond(M)$ 实测非单调，真正根源是 $\Phi$ 内部的有效数字相消。
+& 改用块带状多重打靶并三方对照。实测（$\rho(A_{\mathrm{cl}}) = 0.6754$，$\rho(T) = 11.76$）单次打靶 $N = 40$ 时误差 $7.04\times10^{26}$，多重打靶误差恒为 $1.94\times10^{-16}$ 量级。\\
+\end{longtable}
+}
+
+\clearpage
+\subsection{独立错误诊断报告}
+\label{sec:audit}
+
+{\footnotesize\linespread{1.3}\selectfont
+\setlength{\parskip}{2pt}
+\setlength{\parindent}{0pt}
+本节从表~\ref{tab:audit} 中选取四项最具代表性的缺陷作深度诊断，每项按 AI 原始输出、理论与物理依据、人工修正方案与实测数值验证四要素给出。
+
+\vspace{8pt}
+\noindent\textbf{诊断一：能量不可控模态与通用求解器的静默伪解（对应 E1）}
+\vspace{1pt}\hrule\vspace{3pt}
+\textbf{AI 原始输出：}对无耗散 SLIP 取二维状态 $z = [h,v_x]^{\T}$ 与单输入着地角，直接代入二维无限时域 DARE；并建议固定 $v_{*}$ 以二维打靶求解 $(h_{*},\theta_{*})$。
+
+\textbf{理论与物理依据：}对守恒律 $E(P(z,u)) = E(z)$ 求全微分得 $w_E^{\T}A_P = w_E^{\T}$、$w_E^{\T}B_P = 0$，$w_E = [mg,\,mv_{*}]^{\T}$；由 PBH 判据，$\lambda_1 = 1$ 位于单位圆上且不可控，任意 $K$ 下闭环保留该特征值，$Q\succ0$ 时 DARE 无镇定解。两个周期方程函数相关，二维打靶 Jacobian 恒为秩 1。
+
+\textbf{人工修正方案：}同时固定 $(y^{*}_{\mathrm{apex}},v_x^{*})$ 以一维打靶求 $\alpha^{*}$；沿等能量切向 $p_{\mathrm{tan}} = [-v_x^{*}/g,\,1]^{\T}$ 精确降维为可控标量系统 $(a_P,b_P)$；需同时镇定高度与速度时引入刚度调制 $\Delta k$。
+
+\textbf{实测数值验证：}$|\lambda_1 - 1| = 4.00\times10^{-15}$，$|w_E^{\T}B_P| = 1.37\times10^{-11}$，可控性矩阵奇异值 $13.45$ 与 $1.37\times10^{-13}$。通用 DARE 求解器未报错，却返回 $\|P\|_F = 1.41\times10^{8}$、残差 $1.005$、闭环谱半径 $1 - 2.73\times10^{-14}$ 的伪解。降维后四路 DARE 一致至 $1.78\times10^{-15}$，$\lambda_{\mathrm{cl}} = 0.004907$；双输入情形秩为 2，Gramian 最小特征值 $7.004\times10^{-3}$。
+
+\vspace{8pt}
+\noindent\textbf{诊断二：Saltation 修正的双面性（对应 E2）}
+\vspace{1pt}\hrule\vspace{3pt}
+\textbf{AI 原始输出：}写出 $E_s = \Phi - f_{\mathrm{lo}}\nabla g^{\T}\Phi/(\nabla g^{\T}f_{\mathrm{lo}})$ 后，未作证明即宣称“若不做事件时间修正，可近似取 $E_s\approx\Phi$”。
+
+\textbf{理论与物理依据：}最高点不变量 $\eta = y + v_y^2/(2g)$ 沿腾空流的李导数为零，且离地时 $f^{+} = f^{-}$，故 $Df_{\mathrm{lo}}\equiv0$，秩 1 修正被 Apex 投影精确零化。该性质仅对 Apex 不变量成立：$\|E_s - \Phi\|_F = 4.410$ 为 $O(1)$ 量，用于四维离地状态或 $\nabla\theta_{\mathrm{lo}}$ 时不可省略；触地侧 $-1/\tau_1 = -6.868$ 同样不可省略。
+
+\textbf{人工修正方案：}以命题~\ref{prop:salt} 严格区分 Apex 零化性质与离地角灵敏度对完整 $E_s$ 的依赖；ADFC-MPC 一律以完整 $E_s$ 计算 $\partial\theta_{\mathrm{lo}}/\partial(y,v_x,\alpha)$，并与中心差分交叉验证。
+
+\textbf{实测数值验证：}$\|Df_{\mathrm{lo}}\| = 2.98\times10^{-14}$，$\|A_P - A_P^{\mathrm{no\text{-}salt}}\| = 8.16\times10^{-16}$。离地角灵敏度上完整 $E_s$ 与差分吻合至 $1.55\times10^{-9}$，改用 $\Phi$ 则 $\partial\theta_{\mathrm{lo}}/\partial\alpha$ 由 $1.888$ 变为 $2.041$，相对误差 $21.37\%$；省略触地事件项的误差为 $1.280$。
+
+\vspace{8pt}
+\noindent\textbf{诊断三：摩擦锥处理中的模型替换与反向缩角逻辑（对应 E5、E6）}
+\vspace{1pt}\hrule\vspace{3pt}
+\textbf{AI 原始输出：}首轮以“原地站立 $+$ 质心外加推力”模型代替落脚点规划，弹簧力缺少单边条件。第二轮修正后，触地高度仍硬编码为 0.90，并在检测到超锥时将着地角按比例 $0.95\to0$ 缩小。
+
+\textbf{理论与物理依据：}无驱点足无法施加质心外推力，缺少单边条件会产生 $F_z<0$ 的拉地力。固定触地高度使触地腿长 $\neq l_0$，凭空注入能量。大加速时的离地打滑源于着地角过小：由完整 $E_s$ 得 $\partial\theta_{\mathrm{lo}}/\partial\alpha = +1.8883>0$，增大着地角才能减小 $|\theta_{\mathrm{lo}}|$，缩小着地角会加剧打滑。
+
+\textbf{人工修正方案：}基于单边弹簧混合 SLIP 重构全部策略；以精确事件定位满足 $y_{\mathrm{td}} = l_0\cos\alpha$；由 $(c_v,c_\alpha) = (-0.4161,\,+1.8883)$ 构造方向正确的双侧约束 $\alpha_{\min}(v_k,\mu)\le\alpha_k\le\alpha_{\max}(\mu)$，以 DARE 解作终端代价滚动优化。
+
+\textbf{实测数值验证：}$\delta v_0 = -0.8\,\mathrm{m/s}$、$\mu = 0.45$ 时着地角 $3.819^\circ$（$\mu_{\mathrm{td}} = 0.06675$）而离地角 $-27.32^\circ$（$\mu_{\mathrm{lo}} = 0.5166$）。四种基线均出现离地违约，ADFC-MPC 零违约（$\max\mu = 0.3598$）、代价 $6.857<7.137$；短时域下无违约吸引域由 $1.179$ 拓宽至 $1.788\,\mathrm{m/s}$（$+51.7\%$）。
+
+\vspace{8pt}
+\noindent\textbf{诊断四：辛打靶崩溃的真实机理（对应 E7）}
+\vspace{1pt}\hrule\vspace{3pt}
+\textbf{AI 原始输出：}建议对可逆 $A$ 用单次向前打靶 $\lambda_{k+1} = A^{-\T}(\lambda_k - Qx_k)$，称“TPBVP 是线性的，Newton 基本一步收敛”；次轮附和“打靶矩阵条件数飙到 $10^{15}$”的直觉解释。
+
+\textbf{理论与物理依据：}状态—协态传递矩阵 $T$ 为辛矩阵，特征值成倒数对出现，$\cond(T^{N})\sim\rho(T)^{2N}$，$A$ 可逆（$\det A_d = 1$）不改变这一点。放大因子 $\rho(T)^{N}$ 出现在 $M$ 的每一列中，在列比中大部分抵消，因此 $\cond(M)$ 并不单调发散；真正的崩溃根源是构造与求解 $\Phi = T^{N}$ 时的灾难性有效数字相消。
+
+\textbf{人工修正方案：}改用块带状多重打靶，联立全时域状态与协态方程以避免形成 $T^{N}$；同时监测 $\cond(M)$、$\cond(\Phi)$、$\rho(T)^{N}$ 与 $\mathrm{err}_U$ 定位根源，并与 QP-KKT、动态规划三方对照。
+
+\textbf{实测数值验证：}$\rho(T) = 11.76$，$N = 5\ldots40$ 时 $\cond(\Phi)$ 由 $7.96\times10^{10}$ 升至 $1.53\times10^{19}$，$\mathrm{err}_U$ 由 $5.87\times10^{-12}$ 增至 $7.04\times10^{26}$，并与 $\varepsilon_{\mathrm{mach}}\rho(T)^{N}$ 同阶；$\cond(M)$ 在 $N = 20$ 峰值后回落，呈非单调震荡。多重打靶条件数由 $5341$ 饱和至 $5608$，误差恒为机器精度，与 QP-KKT、动态规划一致至 $6.11\times10^{-16}$。
+\par}
+\clearpage
+
+% ======================================================================
+\section{结论与展望}
+\label{sec:conclusion}
+% ======================================================================
+
+\subsection{结论}
+
+本文以四足机器人单腿 SLIP 为对象，建立了从精确线性化、离散 LQR 综合到约束处理与地形扰动镇定的完整设计链，主要结论如下。
+\begin{enumerate}[leftmargin=2em,itemsep=2pt,topsep=2pt]
+\item 守恒律决定了落脚点控制的能力边界（C1）。无耗散 SLIP 的 Poincaré 线性化必含单位圆上的不可控模态，二维落脚点 LQR 因而不可镇定；沿等能量流形的精确降维给出可控系统 $(a_P,b_P) = (1.8883,\,-6.1666)$，三级求解一致至 $1.78\times10^{-15}$。通用 DARE 求解器对不可镇定对象静默返回伪解，说明数值结果须附独立的残差证书。
+\item Saltation 修正具有双面性（C1）。离地修正在 Apex 截面上被恒等零化，但修正本身为 $O(1)$ 量，用于离地角灵敏度时省略将造成 $21.37\%$ 的相对误差；何时可省须由证明回答。
+\item 摩擦违约在真实 SLIP 上呈双侧非对称（C2）。大减速表现为着地打滑，大加速表现为隐蔽的离地蹬伸打滑，后者对静态着地角约束完全不可见。ADFC-MPC 以完整 Saltation 梯度构造状态相关约束，实现零违约，短时域下吸引域拓宽 $51.7\%$，且代价更低。
+\item 沿不可控方向定向补充做功型执行器可恢复完全可控性（C3）。刚度调制通道法向占比 $95.89\%$，与着地角通道近似正交，使台阶下跌后的残余高度误差降至 $7.78\times10^{-6}\,\mathrm{m}$，随机地形成功率由 $90\%$ 提升至 $100\%$。
+\item 在数值方法层面，辛打靶的崩溃根源是辛传播子内部的有效数字相消而非打靶 Jacobian 奇异，块带状多重打靶使误差与时域长度无关；采样时间分析与方法对照小案例表明，Gramian 条件数随 $T_s$ 呈 U 型，连续增益离散部署的稳定边界（$T_{s,\mathrm{crit}} = 0.05635\,\mathrm{s}$）显著滞后于性能边界。
+\end{enumerate}
+
+\subsection{后续工作}
+
+本文的方法框架可沿以下三个方向推广。其一，向三维刚体 SLIP 推广，引入躯干俯仰与横滚—偏航耦合。此时 Poincaré 映射的维数升至 6--8，守恒量由单一机械能扩展为能量与角动量，本文的 Saltation 变分框架 \eqref{eq:APBP} 与“沿不可控方向定向设计执行器”的思路可直接迁移，对角小跑的腿间相位耦合亦可在分块 Poincaré 映射中处理。其二，融合视觉地形感知与 ADFC-MPC。若由前视传感器提供预测时域内的地形剖面与逐步摩擦系数估计，地形扰动即可由反馈校正转为前馈补偿，非对称安全角约束 \eqref{eq:amin}--\eqref{eq:amax} 亦可逐步时变，在高摩擦路段释放控制权限、在低摩擦路段提前收紧。其三，开展硬件验证。ADFC-MPC 的单步求解耗时约为步态周期的 $4\%$，具备移植到嵌入式平台的实时裕量；可先在单腿跳跃试验台上验证一维约化 DLQR 与安全角约束，再结合摆动腿跟踪带宽、串联弹性执行器刚度调制速率与最高点状态估计延迟等因素推广至整机。
+
+\subsection{个人贡献与 AI 使用声明}
+
+本文由本人单人独立完成，各环节分工见表~\ref{tab:contrib}。
+
+\begin{table}[htbp]
+\centering
+\caption{个人贡献说明（刘清源，SA26010030）}
+\label{tab:contrib}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}p{0.14\textwidth}p{0.66\textwidth}p{0.14\textwidth}@{}}
+\toprule
+\textbf{工作环节} & \textbf{具体内容} & \textbf{完成人}\\
+\midrule
+物理建模 & SLIP 混合动力学、单边弹簧、事件切换面与刚度调制扩展 & 刘清源\\
+理论推导 & 手写推导页、命题~\ref{prop:salt}--\ref{prop:pmp}、命题~\ref{prop:equiv}、命题~\ref{prop:terrain} 及其证明 & 刘清源\\
+符号验证 & \texttt{symbolic\_derivation.py}：7 模块 79 公式 93 项 SymPy 检验 & 刘清源\\
+数值实现 & 手写 RK4 与事件二分定位、值迭代、Kleinman--Newton、块带状多重打靶、QP-KKT、FISTA 加有效集抛光 & 刘清源\\
+方法与实验 & ADFC-MPC、双输入刚度调制 SLIP；9 组实验与方法对照小案例 & 刘清源\\
+测试与报告 & 46 项 \texttt{pytest} 单元测试；10 组矢量图与本报告撰写 & 刘清源\\
+AI 校验 & 5 组 18 轮交互的逐项复核与 7 项缺陷的诊断修正 & 刘清源\\
+\midrule
+\multicolumn{3}{@{}p{0.96\textwidth}}{AI 使用声明：DeepSeek 仅用于前期思路调研与公式速查，其全部输出均经本人独立推导与数值复核后方予采用或弃用；核心建模、推导、方法设计与全部代码实现均由本人完成。}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{可复现说明}
+
+软件环境为 Python 3.12.7、NumPy 2.5.5、SciPy 1.18.1、SymPy 1.14.0、Matplotlib 3.11.2、pytest 9.2.0，精确版本锁定于 \texttt{requirements.txt}。全局随机种子为 \texttt{20261214}（Monte Carlo 另用 \texttt{20261215}），积分步长 $\Delta t = 2\times10^{-4}\,\mathrm{s}$（参数扫描用 $4\times10^{-4}\,\mathrm{s}$）。数据以 JSON 保存，非有限数值序列化为 \texttt{null}，发散与失败由独立字段显式标记。复现流程如下：
+{\footnotesize
+\begin{verbatim}
+uv venv .venv --python 3.12
+uv pip install --python .venv/bin/python -r requirements.txt
+.venv/bin/python src/symbolic_derivation.py        # 93/93 项符号检验
+.venv/bin/python src/experiments.py                # 9 组实验
+.venv/bin/pytest -v tests/test_optimal_control.py  # 46/46 项单元测试
+.venv/bin/python scripts/plot_figures.py           # 10 组矢量图
+\end{verbatim}
+}
+
+\noindent 46 项单元测试覆盖边界条件与事件定位精度、三个层次的机械能守恒、Riccati/PMP/HJB 残差证书、极端参数退化的两分支极限，以及约束满足性与求解器交叉一致性。表~\ref{tab:repro} 汇总各组实验的运行时间与关键证据。
+
+\begin{table}[htbp]
+\centering
+\caption{可复现性证据与分组运行时间}
+\label{tab:repro}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llcl@{}}
+\toprule
+\textbf{实验} & \textbf{内容} & \textbf{运行时间 / s} & \textbf{关键证据}\\
+\midrule
+Exp 1 & 标称周期轨道与物理合理性 & $0.01308$ & 8/8 判据，能量误差 $1.33\times10^{-14}$\\
+Exp 2 & 线性化、Saltation、不可控模态与相图 & $3.218$ & 变分与差分偏差 $2.97\times10^{-9}$\\
+Exp 3 & 三级 DARE、双轨验证与打靶崩溃 & $1.097$ & 三方一致至 $6.11\times10^{-16}$\\
+Exp 4 & 采样时间与 Gramian & $0.3208$ & U 型谷底 $472.8$（$T_s = 0.03792\,\mathrm{s}$）\\
+Exp 5 & L2(a) 四级对照与部署 & $1.408$ & 最大残差 $8.88\times10^{-15}$\\
+Exp 6 & 摩擦锥与五策略对比 & $4.441$ & 60 个算例，ADFC 零违约\\
+Exp 7 & 约束 LQR 与 MPC、吸引域 & $32.12$ & 等价性偏差为 0\\
+Exp 8 & 地形扰动主动能量调节 & $4.571$ & $w_E^{\T}B_{\Delta k}$ 误差 $9.75\times10^{-12}$\\
+Exp 9 & 方法对照小案例 & $0.02324$ & $T_{s,\mathrm{crit}} = 0.05635\,\mathrm{s}$\\
+\midrule
+合计 & 9 组实验 & $47.38$ & 93/93 符号检验，46/46 单元测试\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+% ----------------------------------------------------------------------
+\begin{thebibliography}{99}
+\footnotesize
+\setlength{\itemsep}{1pt}
+\setlength{\parskip}{0pt}
+\footnotesize
+\setlength{\itemsep}{1.5pt}
+
+\bibitem{raibert1986} M.~H. Raibert, \emph{Legged Robots That Balance}. Cambridge, MA: MIT Press, 1986.
+
+\bibitem{blickhan1989} R.~Blickhan, ``The spring-mass model for running and hopping,'' \emph{Journal of Biomechanics}, vol.~22, no.~11--12, pp.~1217--1227, 1989.
+
+\bibitem{seyfarth2002} A.~Seyfarth, H.~Geyer, M.~G\"unther, and R.~Blickhan, ``A movement criterion for running,'' \emph{Journal of Biomechanics}, vol.~35, no.~5, pp.~649--655, 2002.
+
+\bibitem{geyer2006} H.~Geyer, A.~Seyfarth, and R.~Blickhan, ``Compliant leg behaviour explains basic dynamics of walking and running,'' \emph{Proceedings of the Royal Society B: Biological Sciences}, vol.~273, no.~1603, pp.~2861--2867, 2006.
+
+\bibitem{kajita2001} S.~Kajita, F.~Kanehiro, K.~Kaneko, K.~Yokoi, and H.~Hirukawa, ``The 3D linear inverted pendulum mode: A simple modeling for a biped walking pattern generation,'' in \emph{Proc. IEEE/RSJ Int. Conf. on Intelligent Robots and Systems (IROS)}, 2001, pp.~239--246.
+
+\bibitem{katz2019} B.~Katz, J.~Di~Carlo, and S.~Kim, ``Mini Cheetah: A platform for pushing the limits of dynamic quadruped control,'' in \emph{Proc. IEEE Int. Conf. on Robotics and Automation (ICRA)}, 2019, pp.~6295--6301.
+
+\bibitem{anderson1990} B.~D.~O. Anderson and J.~B. Moore, \emph{Optimal Control: Linear Quadratic Methods}. Englewood Cliffs, NJ: Prentice-Hall, 1990.
+
+\bibitem{bertsekas} D.~P. Bertsekas, \emph{Dynamic Programming and Optimal Control}, 4th~ed. Belmont, MA: Athena Scientific, 2017.
+
+\bibitem{boyd2004} S.~Boyd and L.~Vandenberghe, \emph{Convex Optimization}. Cambridge, U.K.: Cambridge University Press, 2004.
+
+\bibitem{rawlings2017} J.~B. Rawlings, D.~Q. Mayne, and M.~M. Diehl, \emph{Model Predictive Control: Theory, Computation, and Design}, 2nd~ed. Madison, WI: Nob Hill Publishing, 2017.
+
+\bibitem{kleinman1968} D.~L. Kleinman, ``On an iterative technique for Riccati equation computations,'' \emph{IEEE Transactions on Automatic Control}, vol.~13, no.~1, pp.~114--115, 1968.
+
+\bibitem{beck2009} A.~Beck and M.~Teboulle, ``A fast iterative shrinkage-thresholding algorithm for linear inverse problems,'' \emph{SIAM Journal on Imaging Sciences}, vol.~2, no.~1, pp.~183--202, 2009.
+
+\bibitem{betts2010} J.~T. Betts, \emph{Practical Methods for Optimal Control and Estimation Using Nonlinear Programming}, 2nd~ed. Philadelphia, PA: SIAM, 2010.
+
+\bibitem{leine2004} R.~I. Leine and H.~Nijmeijer, \emph{Dynamics and Bifurcations of Non-Smooth Mechanical Systems}. Berlin, Germany: Springer, 2004.
+
+\bibitem{tedrake} R.~Tedrake, \emph{Underactuated Robotics: Algorithms for Walking, Running, Swimming, Flying, and Manipulation}. Course Notes for MIT 6.832. [Online]. Available: \url{https://underactuated.mit.edu/}
+
+\end{thebibliography}
+
+\end{document}

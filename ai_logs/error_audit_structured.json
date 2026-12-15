@@ -1,0 +1,82 @@
+{
+  "audit_meta": {
+    "model_audited": "deepseek-flash (DeepSeek-V4.1-Flash)",
+    "sessions_count": 5,
+    "total_turns": 18,
+    "transcript_file": "ai_logs/deepseek_audit_transcript.md",
+    "raw_json_file": "ai_logs/deepseek_conversations.json"
+  },
+  "errors": [
+    {
+      "id": "E1",
+      "session": "S1_modeling_linearization (Turn 1, 第6-7节)",
+      "stage": "建模与周期轨道线性化 (L1)",
+      "severity": "致命理论与可镇定性错误",
+      "ai_claim": "对无阻尼保守 SLIP 取 2D 状态 z=[h, v_x]^T 与单输入着地角 u=theta，直接代入 2D 无限时域 DARE 求解；并在第 7 节提出固定 v_* 用二维打靶解 h_*, theta_*。",
+      "diagnosis_basis": "无阻尼 SLIP 满足严格机械能守恒 E=mgh + 0.5mv^2，故 Poincaré 映射满足 E(P(z,u))=E(z)。线性化后必存在左特征向量 w_E=[mg, mv_*]^T 满足 w_E^T A = w_E^T (lambda_1=1) 且 w_E^T B = 0，系统秩亏 rank([B, AB])=1<2，不可控且不可镇定（单位圆上存在不可控模态），正定 Q 下 DARE 不存在稳定解！同时周期方程 P_h-h=0 与 P_v-v=0 函数相关，二维打靶雅可比恒奇异。",
+      "correction": "1) 周期轨道求解同时固定 (h_*, v_*) 做 1D 打靶解唯一着地角 alpha_*；2) 保守 SLIP 沿等能量流形 dh=-(v_*/g)dv 精确降维为 1D 可控系统 (a_P, b_P) 设计 DLQR；3) 若需同时镇定高度与速度（2D），引入蹬伸段等效刚度调制 delta_k 构成双输入主动能量调节 SLIP，使 2D 可控性 Gramian 满秩。",
+      "numerical_verification": "Exp 2 实测：lambda_1(A_P)=1.00000000，|w_E^T B_P|=1.37e-11，2D 可控性矩阵奇异值 13.4476 / 1.37e-13（rank=1）；尤为危险的是 scipy.linalg.solve_discrete_are(A_P, B_P, I, 1) 并未抛异常，而是静默返回范数 ||P||=1.41e8、cond(P)=1.30e8、DARE 残差高达 1.0051、闭环谱半径 rho=1.000000 的伪解！若不做残差单元测试极易被蒙蔽。1D 降维与双输入主动 SLIP 均以 <1e-13 残差收敛。",
+      "turn2_ai_response": "次轮质询后 DeepSeek 明确承认两项均属实质理论错误。"
+    },
+    {
+      "id": "E2",
+      "session": "S1_modeling_linearization (Turn 1, 第4节)",
+      "stage": "混合系统 Saltation 线性化 (L1)",
+      "severity": "混合动力学线性化截断错误",
+      "ai_claim": "写出离地事件修正 E_s = Phi - f_lo (grad g_e^T Phi)/(grad g_e^T f_lo) 后，轻率宣称“若不做事件时间修正，可近似取 E_s ≈ Phi”。",
+      "diagnosis_basis": "对 Apex-to-Apex 映射，因离地瞬间 l=l_0 使弹簧力为零（向量场连续）且最高点不变量投影满足精确恒等式 D f_lo ≡ 0，故 D E_s ≡ D Phi 恰好无误差（||A_P - A_P_no_salt|| = 1e-15）；然而这仅对最高点不变量偶然成立，而 DeepSeek 未给出任何证明便轻率宣称“可近似取 E_s ≈ Phi”。事实上，离地 Saltation 修正矩阵本身极其巨大（||E_s - Phi||_F = 4.41），在计算 4D 离地状态单值矩阵或动态摩擦锥所需的离地角灵敏度 grad(theta_lo) 时忽略它将造成 O(1) 级严重错误！此外，触地侧事件时间变分项 S0z[3,0] = -1/tau_1 = -6.868 更是绝不可丢，忽略将使整个第一列归零（||A_bad - A_P_fd|| = 1.28）。",
+      "correction": "严格区分 Apex 投影零空间性质（证明 D f_lo ≡ 0）与 4D 离地状态/离地角灵敏度对完整 E_s 的强依赖；在 ADFC-MPC 中严格使用完整 Saltation 矩阵 E_s 计算精确离地角梯度 d(theta_lo)/d(v, alpha)，并与中心差分交叉验证。",
+      "numerical_verification": "Exp 2 实测：完整 Saltation 与中心差分误差 2.97e-9；||D f_lo|| = 2.98e-14 验证了 Apex 投影抵消机理，而 ||E_s - Phi||_F = 4.4096；计算离地角灵敏度 d(theta_lo)/d(y, v_x, alpha) 时，完整 E_s 与中心差分吻合至 1.55e-9，省略离地修正改用 Phi 产生高达 0.1529（相对误差 21.37%）的偏差；省略触地事件项误差更高达 1.2802。"
+    },
+    {
+      "id": "E3",
+      "session": "S2_analytical_lqr_limits (Turn 1, 第1-2节)",
+      "stage": "给定落脚时间解析 LQR 建模 (L2a)",
+      "severity": "坐标系与控制变量定义偷换",
+      "ai_claim": "第 1 节在绝对坐标系下以绝对落脚点偏移 Delta p_k 推出 2D LIP 状态方程，第 2 节直接声称“若用 LIP 且暂时只保留速度行，可近似取 a=cosh(omega*Ts), b=-omega*sinh(omega*Ts)”。",
+      "diagnosis_basis": "在绝对坐标下，速度行包含强不稳定位置耦合项 +omega*sinh(omega*Ts)*e_{p,k}，强行“近似丢掉位置行”会导致误差指数发散。1D 速度方程 v_{k+1}=cosh(wTs)v_k - w*sinh(wTs)u_k 并非近似，而是当且仅当将控制量重定义为随体相对落脚点偏移 u_k = p_{f,k} - x_k 时得到的精确解耦方程，且自动导出周期中立点 u_*=(v_*/w)tanh(wTs/2) ≈ 0.5*v_*Ts（Raibert 法则）。",
+      "correction": "严格区分绝对落脚点 2D 质心-速度模型与相对落脚点精确解耦 1D 速度模型，经 SymPy 符号验证并展示周期中立点泰勒展开。",
+      "numerical_verification": "SymPy 符号检验精确恒等（verified=True）；Exp 5 实测 1D 解析解与手写迭代、SciPy 误差 < 1e-13，且非线性 SLIP 闭环稳定跟踪。"
+    },
+    {
+      "id": "E4",
+      "session": "S3_sampling_time_gramian (Turn 1, 第4节表格)",
+      "stage": "采样时间 Ts 与可控性 Gramian 分析 (L1 + L3-1)",
+      "severity": "不稳定系统 Gramian 趋势误判",
+      "ai_claim": "表格声称“Ts 变大：Bd 增大，Wc 绝对量通常增大，lambda_min 增大，条件数可能改善；通常 K 减小”。同时前文建议直接对连续 SLIP 用 exp(Ac*Ts) 离散化，与后文“每步只规划一次落脚点”自相矛盾。",
+      "diagnosis_basis": "对含不稳定模态 lambda_u = e^{omega*Ts} > 1 的倒立摆/SLIP-LIP 系统，有限步 Gramian W_c(N,Ts) 的最大特征值随 Ts 按 e^{2(N-1)omega*Ts} 指数爆炸，而稳定模态方向增速远低于此。因此条件数 kappa(W_c) 随 Ts 呈显著 U 型：小 Ts 因 Bd~O(Ts) 病态，大 Ts 因不稳定模态发散再次指数恶化，绝非单调改善！",
+      "correction": "清晰区分支撑相/LIP 周期 Ts 扫描与步态级 Poincaré 周期变化，按固定物理时域与连续等价代价缩放 (Q_d=Q_c Ts, R_d=R_c Ts) 进行公平对比，精确刻画 U 型条件数谷底与工程可行采样窗口。",
+      "numerical_verification": "Exp 4 实测：2D SLIP-LIP 上 cond(W_6) 呈典型 U 型曲线，极小值 472.8 位于 Ts=0.0379s，左支 Ts=0.001s 飙升至 3.43e5（约 760×），右支 Ts=0.45s 暴涨至 2.61e9×；且 Ts=0.02s 时首步落脚偏移 0.560m 超过腿长 l0=0.50m 物理不可实现。次轮质询后 DeepSeek 承认原表格结论过于粗糙。"
+    },
+    {
+      "id": "E5",
+      "session": "S4_friction_cone_code (Turn 1 全文及代码)",
+      "stage": "摩擦锥约束与非线性仿真代码 (L2b)",
+      "severity": "严重偷换物理设定 + 代码多处硬 Bug",
+      "ai_claim": "生成“原地站立平衡点 + 质心二维外加推力 u=[ux, uz]”的玩具仿真代替单腿落脚点规划；弹簧公式 Fx_s=k(L0-L)x/L 遗漏单边压缩条件 L<=L0；2D 有效集枚举 solve_qp_2d 在 r=3 时构造 5x5 超定奇异 KKT；一阶前向差分线性化且物理参数 m=1kg, L0=1m 失真。",
+      "diagnosis_basis": "案例 4 为无驱点足单腿 SLIP 的腾空-着地-支撑-离地周期落脚点规划，机器人无法凭空给质心施加水平/竖直外推力；遗漏单边约束会导致腿伸长超过 L0 时产生非物理“吸地拉力”Fz<0；且只在离散步首检查摩擦锥无法保证连续支撑相全程不打滑。",
+      "correction": "彻底弃用 AI 玩具代码，基于真实单边弹簧混合动力学 SLIP 重构无约束 DLQR、静角饱和、权重重整形、静态约束 MPC 与创新提出的非对称动态摩擦锥 MPC (ADFC-MPC)。",
+      "numerical_verification": "Exp 6 在真实非线性混合 SLIP 上完成 5 策略跨 3 组摩擦系数对比，验证全支撑相连续时间动态摩擦比。"
+    },
+    {
+      "id": "E6",
+      "session": "S4_friction_cone_code (Turn 2 修正代码 — 二次审计新抓获!)",
+      "stage": "摩擦锥约束二轮代码复审 (L2b 深度批判)",
+      "severity": "二次修正仍含致命反向控制逻辑与触地预压缩 Bug",
+      "ai_claim": "次轮修正后 DeepSeek 虽改用腾空-支撑循环，但：(1) 把触地高度硬编码为常数 y_trigger=0.90 而非 L0*cos(alpha)；(2) 检测到全支撑相最大摆角超摩擦锥时，用 a_try = a0 * frac 把着地角向 0 缩小；(3) 固定步长 dt=0.002 无事件插值却用 eps=1e-4 做有限差分；(4) 再次把 2D [vx,vy] 硬代入 solve_discrete_are。",
+      "diagnosis_basis": "1) 固定 y_trigger=0.90 导致触地瞬间腿长 L=sqrt((L0 sin a)^2+0.9^2) != L0，凭空预压缩注入虚假机械能；2) 大加速工况发生“离地向后打滑”(|theta_lo|>arctan(mu)) 恰是因为着地角 alpha 过小（落脚偏后导致后半段向后扫掠过大），把 alpha 向 0 缩小会反向恶化离地打滑！正确物理修正是增大着地角下界 alpha >= alpha_min(v_k, mu)；3) 粗糙固定步长跨事件跳变会污染 eps=1e-4 的有限差分导数。",
+      "correction": "使用精确事件定位（二分精度 <1e-12）满足 y_td=l0*cos(alpha)，并利用变分灵敏度推导离地角梯度 d(theta_lo)/d(alpha) < 0，在 ADFC-MPC 中施加方向正确的双侧非对称安全角约束 alpha_min(v_k,mu) <= alpha_k <= alpha_max(mu)。",
+      "numerical_verification": "Exp 6 实测：大加速扰动 dv0=-0.8 m/s (mu=0.45) 下，着地角仅 3.82° (mu_td=0.067) 看似安全，但离地角飙至 -27.32° (mu_lo=0.5166 > 0.45)；前 4 种基线（含静角饱和与静态约束 MPC）均 100% 发生离地打滑违约，而 ADFC-MPC 实测 0 步违约（max mu=0.3598 < 0.45）、代价更低（6.856 < 7.137），且无违约吸引域宽度提升 +51.7%（1.179 -> 1.788 m/s）。"
+    },
+    {
+      "id": "E7",
+      "session": "S5_dual_track_pmp_qp (Turn 1, 第2节)",
+      "stage": "理论-数值双轨验证：离散 PMP 间接法打靶 (L1)",
+      "severity": "数值稳定性盲区（辛矩阵双向指数发散）",
+      "ai_claim": "建议对可逆 A 用单次向前打靶 lam_{k+1}=A^{-T}(lam_k - Q x_k) 求解线性 TPBVP，并称“由于 TPBVP 是线性的，Newton 基本一步收敛”，仅提示“若 A 奇异再改用多重打靶”。",
+      "diagnosis_basis": "离散 LQR 的状态-协态哈密顿传递矩阵 T 为辛矩阵，特征值成倒数对 (sigma, 1/sigma) 出现。即使 A 严格可逆（如 SLIP-LIP 满足 det(A)=1），单次向前打靶在传播 N 步时也会导致辛传播子 Phi=T^N 的条件数按 rho(T)^{2N} 指数爆炸（N=30 时 cond(Phi) 达 7.0e18），在 Phi 内部引发灾难性有效数字相消，误差严格按 eps_mach*||Phi|| 恶化。更深刻的是：在次轮追问中，DeepSeek 盲从“打靶雅可比 M 的条件数到 1e15”的直觉附和，但我们的精确数值线性代数诊断发现 cond(M) 实际保持在 O(10^1-10^3)（因不稳定子空间放大因子 rho(T)^N 在 M 的列比中相互抵消），真正崩溃根源是 Phi 内部相消而非 cond(M) 奇异！",
+      "correction": "改用块带状多重打靶法（同时联立全时域状态与协态方程，避免形成 T^N 幂次），并与直接法 QP-KKT 及动态规划 Riccati 做三方机器精度对照。",
+      "numerical_verification": "Exp 3 实测：对 2D SLIP-LIP (rho(A_cl)=0.6754) 扫描 N=5..40，单次打靶在 N=20 时 cond(Phi)=1.09e18、err_U=1.41e5，N=40 时 growth=8.14e42、err_U=7.04e26 彻底崩坏，而 cond(M) 始终振荡不单调发散；块多重打靶条件数与 N 无关恒定 5.61e3、误差恒定 1.94e-16，与 QP-KKT 和 DP 完全一致。"
+    }
+  ]
+}

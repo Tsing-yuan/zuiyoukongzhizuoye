@@ -1,0 +1,1649 @@
+{
+  "meta": {
+    "project": "最优控制大作业 · 案例 4：四足机器人单腿落脚点规划（SLIP + 离散 LQR）",
+    "artifact": "核心理论公式的 SymPy 符号推导与验证",
+    "generated_at": "2026-12-15 21:52:36 +0800",
+    "sympy_version": "1.14.0",
+    "python_version": "3.12.7",
+    "n_sections": 7,
+    "n_checks": 93,
+    "n_passed": 93,
+    "n_formulas": 79,
+    "all_verified": true
+  },
+  "verified": true,
+  "items": [
+    {
+      "id": "1",
+      "title": "SLIP 支撑相非线性动力学 Jacobian、触地初态偏导、离地事件梯度与 Saltation 矩阵",
+      "note": "坐标：y 竖直向上、x 水平向前，足端固定于支撑相坐标原点；腿长 l = sqrt(x^2 + y^2)，压缩段 (l < l_0) 弹力 F_s = k (l_0 - l)，沿足端指向质心。",
+      "formulas": [
+        {
+          "name": "f_st",
+          "kind": "definition",
+          "lhs_latex": "f_{\\mathrm{st}}(s)",
+          "rhs_latex": "\\left[\\begin{matrix}v_{x}\\\\v_{y}\\\\- \\frac{k x}{m} + \\frac{k l_{0} x}{l m}\\\\- g - \\frac{k y}{m} + \\frac{k l_{0} y}{l m}\\end{matrix}\\right]",
+          "latex": "f_{\\mathrm{st}}(s) = \\left[\\begin{matrix}v_{x}\\\\v_{y}\\\\- \\frac{k x}{m} + \\frac{k l_{0} x}{l m}\\\\- g - \\frac{k y}{m} + \\frac{k l_{0} y}{l m}\\end{matrix}\\right]",
+          "description": "支撑相连续非线性向量场（s = [x, y, v_x, v_y]^T，压缩段 l < l_0）",
+          "verified": true
+        },
+        {
+          "name": "J_st",
+          "kind": "verified_result",
+          "lhs_latex": "J_{\\mathrm{st}}(x,y,v_x,v_y) = \\frac{\\partial f_{\\mathrm{st}}}{\\partial s}",
+          "rhs_latex": "\\left[\\begin{matrix}0 & 0 & 1 & 0\\\\0 & 0 & 0 & 1\\\\\\frac{k \\left(-1 + \\frac{l_{0}}{l} - \\frac{l_{0} x^{2}}{l^{3}}\\right)}{m} & - \\frac{k l_{0} x y}{l^{3} m} & 0 & 0\\\\- \\frac{k l_{0} x y}{l^{3} m} & \\frac{k \\left(-1 + \\frac{l_{0}}{l} - \\frac{l_{0} y^{2}}{l^{3}}\\right)}{m} & 0 & 0\\end{matrix}\\right]",
+          "latex": "J_{\\mathrm{st}}(x,y,v_x,v_y) = \\frac{\\partial f_{\\mathrm{st}}}{\\partial s} = \\left[\\begin{matrix}0 & 0 & 1 & 0\\\\0 & 0 & 0 & 1\\\\\\frac{k \\left(-1 + \\frac{l_{0}}{l} - \\frac{l_{0} x^{2}}{l^{3}}\\right)}{m} & - \\frac{k l_{0} x y}{l^{3} m} & 0 & 0\\\\- \\frac{k l_{0} x y}{l^{3} m} & \\frac{k \\left(-1 + \\frac{l_{0}}{l} - \\frac{l_{0} y^{2}}{l^{3}}\\right)}{m} & 0 & 0\\end{matrix}\\right]",
+          "description": "支撑相 Jacobian 闭式（以 l = sqrt(x^2+y^2) 表示）",
+          "verified": true
+        },
+        {
+          "name": "dFx_dx",
+          "kind": "verified_result",
+          "lhs_latex": "\\frac{\\partial F_x}{\\partial x}",
+          "rhs_latex": "\\frac{k \\left(-1 + \\frac{l_{0}}{l} - \\frac{l_{0} x^{2}}{l^{3}}\\right)}{m}",
+          "latex": "\\frac{\\partial F_x}{\\partial x} = \\frac{k \\left(-1 + \\frac{l_{0}}{l} - \\frac{l_{0} x^{2}}{l^{3}}\\right)}{m}",
+          "description": "",
+          "verified": true
+        },
+        {
+          "name": "dFx_dy",
+          "kind": "verified_result",
+          "lhs_latex": "\\frac{\\partial F_x}{\\partial y}",
+          "rhs_latex": "- \\frac{k l_{0} x y}{l^{3} m}",
+          "latex": "\\frac{\\partial F_x}{\\partial y} = - \\frac{k l_{0} x y}{l^{3} m}",
+          "description": "",
+          "verified": true
+        },
+        {
+          "name": "dFy_dx",
+          "kind": "verified_result",
+          "lhs_latex": "\\frac{\\partial F_y}{\\partial x}",
+          "rhs_latex": "- \\frac{k l_{0} x y}{l^{3} m}",
+          "latex": "\\frac{\\partial F_y}{\\partial x} = - \\frac{k l_{0} x y}{l^{3} m}",
+          "description": "",
+          "verified": true
+        },
+        {
+          "name": "dFy_dy",
+          "kind": "verified_result",
+          "lhs_latex": "\\frac{\\partial F_y}{\\partial y}",
+          "rhs_latex": "\\frac{k \\left(-1 + \\frac{l_{0}}{l} - \\frac{l_{0} y^{2}}{l^{3}}\\right)}{m}",
+          "latex": "\\frac{\\partial F_y}{\\partial y} = \\frac{k \\left(-1 + \\frac{l_{0}}{l} - \\frac{l_{0} y^{2}}{l^{3}}\\right)}{m}",
+          "description": "",
+          "verified": true
+        },
+        {
+          "name": "V_spring",
+          "kind": "definition",
+          "lhs_latex": "V(x,y)",
+          "rhs_latex": "\\frac{k \\left(- l + l_{0}\\right)^{2}}{2}",
+          "latex": "V(x,y) = \\frac{k \\left(- l + l_{0}\\right)^{2}}{2}",
+          "description": "支撑相弹簧势能（压缩段）",
+          "verified": true
+        },
+        {
+          "name": "tau_1",
+          "kind": "definition",
+          "lhs_latex": "\\tau_1(h,\\theta)",
+          "rhs_latex": "\\frac{\\sqrt{2 h - 2 l_{0} \\cos{\\left(\\theta \\right)}}}{\\sqrt{g}}",
+          "latex": "\\tau_1(h,\\theta) = \\frac{\\sqrt{2 h - 2 l_{0} \\cos{\\left(\\theta \\right)}}}{\\sqrt{g}}",
+          "description": "apex -> 触地的飞行时间",
+          "verified": true
+        },
+        {
+          "name": "s_0",
+          "kind": "definition",
+          "lhs_latex": "s_0(z,\\theta)",
+          "rhs_latex": "\\left[\\begin{matrix}- l_{0} \\sin{\\left(\\theta \\right)}\\\\l_{0} \\cos{\\left(\\theta \\right)}\\\\v\\\\- \\sqrt{g} \\sqrt{2 h - 2 l_{0} \\cos{\\left(\\theta \\right)}}\\end{matrix}\\right]",
+          "latex": "s_0(z,\\theta) = \\left[\\begin{matrix}- l_{0} \\sin{\\left(\\theta \\right)}\\\\l_{0} \\cos{\\left(\\theta \\right)}\\\\v\\\\- \\sqrt{g} \\sqrt{2 h - 2 l_{0} \\cos{\\left(\\theta \\right)}}\\end{matrix}\\right]",
+          "description": "触地瞬时支撑相初态（足端为原点，z = [h, v]^T，控制 u = theta）",
+          "verified": true
+        },
+        {
+          "name": "S_0z",
+          "kind": "verified_result",
+          "lhs_latex": "S_{0z} = \\frac{\\partial s_0}{\\partial z}",
+          "rhs_latex": "\\left[\\begin{matrix}0 & 0\\\\0 & 0\\\\0 & 1\\\\- \\frac{1}{\\tau_{1}} & 0\\end{matrix}\\right]",
+          "latex": "S_{0z} = \\frac{\\partial s_0}{\\partial z} = \\left[\\begin{matrix}0 & 0\\\\0 & 0\\\\0 & 1\\\\- \\frac{1}{\\tau_{1}} & 0\\end{matrix}\\right]",
+          "description": "其中 \\tau_1 = \\sqrt{2(h - l_0\\cos\\theta)/g}",
+          "verified": true
+        },
+        {
+          "name": "S_0u",
+          "kind": "verified_result",
+          "lhs_latex": "S_{0u} = \\frac{\\partial s_0}{\\partial \\theta}",
+          "rhs_latex": "\\left[\\begin{matrix}- l_{0} \\cos{\\left(\\theta \\right)}\\\\- l_{0} \\sin{\\left(\\theta \\right)}\\\\0\\\\- \\frac{l_{0} \\sin{\\left(\\theta \\right)}}{\\tau_{1}}\\end{matrix}\\right]",
+          "latex": "S_{0u} = \\frac{\\partial s_0}{\\partial \\theta} = \\left[\\begin{matrix}- l_{0} \\cos{\\left(\\theta \\right)}\\\\- l_{0} \\sin{\\left(\\theta \\right)}\\\\0\\\\- \\frac{l_{0} \\sin{\\left(\\theta \\right)}}{\\tau_{1}}\\end{matrix}\\right]",
+          "description": "其中 \\tau_1 = \\sqrt{2(h - l_0\\cos\\theta)/g}",
+          "verified": true
+        },
+        {
+          "name": "g_lo",
+          "kind": "definition",
+          "lhs_latex": "g_{\\mathrm{lo}}(s)",
+          "rhs_latex": "l - l_{0}",
+          "latex": "g_{\\mathrm{lo}}(s) = l - l_{0}",
+          "description": "离地导引函数（l = l_0 时触发）",
+          "verified": true
+        },
+        {
+          "name": "grad_g_lo",
+          "kind": "verified_result",
+          "lhs_latex": "\\nabla g_{\\mathrm{lo}}(s)",
+          "rhs_latex": "\\left[\\begin{matrix}\\frac{x}{l}\\\\\\frac{y}{l}\\\\0\\\\0\\end{matrix}\\right]",
+          "latex": "\\nabla g_{\\mathrm{lo}}(s) = \\left[\\begin{matrix}\\frac{x}{l}\\\\\\frac{y}{l}\\\\0\\\\0\\end{matrix}\\right]",
+          "description": "离地事件梯度（4x1 列向量）",
+          "verified": true
+        },
+        {
+          "name": "transversality",
+          "kind": "verified_result",
+          "lhs_latex": "\\nabla g_{\\mathrm{lo}}^T f_{\\mathrm{st}}",
+          "rhs_latex": "\\frac{v_{x} x + v_{y} y}{l}",
+          "latex": "\\nabla g_{\\mathrm{lo}}^T f_{\\mathrm{st}} = \\frac{v_{x} x + v_{y} y}{l}",
+          "description": "离地横截性条件（= \\dot r > 0）",
+          "verified": true
+        },
+        {
+          "name": "Saltation_general",
+          "kind": "verified_result",
+          "lhs_latex": "\\Xi = D\\mathcal{R} + \\frac{\\left(f^+ - D\\mathcal{R}\\,f^-\\right)\\nabla g^T}{\\nabla g^T f^-}",
+          "rhs_latex": "I_4 + \\frac{(f^+ - f^-)\\,\\nabla g_{\\mathrm{lo}}^T}{\\nabla g_{\\mathrm{lo}}^T f_{\\mathrm{st}}}",
+          "latex": "\\Xi = D\\mathcal{R} + \\frac{\\left(f^+ - D\\mathcal{R}\\,f^-\\right)\\nabla g^T}{\\nabla g^T f^-} = I_4 + \\frac{(f^+ - f^-)\\,\\nabla g_{\\mathrm{lo}}^T}{\\nabla g_{\\mathrm{lo}}^T f_{\\mathrm{st}}}",
+          "description": "复位映射为恒等映射时的 Saltation（跳跃）矩阵闭式结构",
+          "verified": true
+        },
+        {
+          "name": "f_fl",
+          "kind": "definition",
+          "lhs_latex": "f_{\\mathrm{fl}}(s)",
+          "rhs_latex": "\\left[\\begin{matrix}v_{x}\\\\v_{y}\\\\0\\\\- g\\end{matrix}\\right]",
+          "latex": "f_{\\mathrm{fl}}(s) = \\left[\\begin{matrix}v_{x}\\\\v_{y}\\\\0\\\\- g\\end{matrix}\\right]",
+          "description": "飞行相向量场",
+          "verified": true
+        },
+        {
+          "name": "Saltation_SLIP_liftoff",
+          "kind": "verified_result",
+          "lhs_latex": "\\Xi_{\\mathrm{lo}}",
+          "rhs_latex": "\\left[\\begin{matrix}1 & 0 & 0 & 0\\\\0 & 1 & 0 & 0\\\\0 & 0 & 1 & 0\\\\0 & 0 & 0 & 1\\end{matrix}\\right]",
+          "latex": "\\Xi_{\\mathrm{lo}} = \\left[\\begin{matrix}1 & 0 & 0 & 0\\\\0 & 1 & 0 & 0\\\\0 & 0 & 1 & 0\\\\0 & 0 & 0 & 1\\end{matrix}\\right]",
+          "description": "SLIP 离地瞬时 l = l_0 ⇒ 弹力连续归零 ⇒ f^+ = f^- ⇒ Saltation 矩阵退化为单位阵",
+          "verified": true
+        },
+        {
+          "name": "z_plus",
+          "kind": "definition",
+          "lhs_latex": "z^+(s_{\\mathrm{lo}})",
+          "rhs_latex": "\\left[\\begin{matrix}y + \\frac{v_{y}^{2}}{2 g}\\\\v_{x}\\end{matrix}\\right]",
+          "latex": "z^+(s_{\\mathrm{lo}}) = \\left[\\begin{matrix}y + \\frac{v_{y}^{2}}{2 g}\\\\v_{x}\\end{matrix}\\right]",
+          "description": "离地状态经飞行相到下一 apex 的高度/速度（能量守恒给出闭式）",
+          "verified": true
+        },
+        {
+          "name": "S_apex",
+          "kind": "verified_result",
+          "lhs_latex": "\\frac{\\partial z^+}{\\partial s_{\\mathrm{lo}}}",
+          "rhs_latex": "\\left[\\begin{matrix}0 & 1 & 0 & \\frac{v_{y}}{g}\\\\0 & 0 & 1 & 0\\end{matrix}\\right]",
+          "latex": "\\frac{\\partial z^+}{\\partial s_{\\mathrm{lo}}} = \\left[\\begin{matrix}0 & 1 & 0 & \\frac{v_{y}}{g}\\\\0 & 0 & 1 & 0\\end{matrix}\\right]",
+          "description": "apex 提取 Jacobian（2x4）",
+          "verified": true
+        },
+        {
+          "name": "monodromy_chain",
+          "kind": "verified_result",
+          "lhs_latex": "\\frac{\\partial P}{\\partial z}",
+          "rhs_latex": "\\left[\\frac{\\partial z^+}{\\partial s_{\\mathrm{lo}}}\\right]\\Xi_{\\mathrm{lo}}\\,\\Phi_{\\mathrm{st}}(T_{\\mathrm{st}})\\,S_{0z}",
+          "latex": "\\frac{\\partial P}{\\partial z} = \\left[\\frac{\\partial z^+}{\\partial s_{\\mathrm{lo}}}\\right]\\Xi_{\\mathrm{lo}}\\,\\Phi_{\\mathrm{st}}(T_{\\mathrm{st}})\\,S_{0z}",
+          "description": "apex-to-apex 映射 Jacobian 的分相位链式复合（Saltation 矩阵作为事件因子）；四个因子 S_0z、Phi_st（由 J_st 积分）、Xi_lo、dz+/ds_lo 均已在本条目单独符号验证",
+          "verified": true
+        }
+      ],
+      "checks": [
+        {
+          "name": "J_st_closed_form",
+          "claim_latex": "\\mathrm{Jacobian}(f_{\\mathrm{st}}) - J_{\\mathrm{st}}^{\\mathrm{closed}} = 0",
+          "residual_latex": "\\left[\\begin{matrix}0 & 0 & 0 & 0\\\\0 & 0 & 0 & 0\\\\0 & 0 & 0 & 0\\\\0 & 0 & 0 & 0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "stiffness_block_symmetry",
+          "claim_latex": "\\partial F_x/\\partial y - \\partial F_y/\\partial x = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "stiffness_block_is_hessian",
+          "claim_latex": "J_{\\mathrm{st}}[2{:}4,\\,0{:}2] + \\tfrac{1}{m}\\nabla^2 V = 0",
+          "residual_latex": "\\left[\\begin{matrix}0 & 0\\\\0 & 0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "S_0z_closed_form",
+          "claim_latex": "\\partial s_0/\\partial z - S_{0z}^{\\mathrm{closed}} = 0",
+          "residual_latex": "\\left[\\begin{matrix}0 & 0\\\\0 & 0\\\\0 & 0\\\\0 & 0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "S_0u_closed_form",
+          "claim_latex": "\\partial s_0/\\partial\\theta - S_{0u}^{\\mathrm{closed}} = 0",
+          "residual_latex": "\\left[\\begin{matrix}0\\\\0\\\\0\\\\0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "touchdown_on_guard",
+          "claim_latex": "\\sqrt{x_0^2 + y_0^2} - l_0 = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "grad_g_lo_closed_form",
+          "claim_latex": "\\nabla g_{\\mathrm{lo}} - [x/l,\\,y/l,\\,0,\\,0]^T = 0",
+          "residual_latex": "\\left[\\begin{matrix}0\\\\0\\\\0\\\\0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "transversality_is_rdot",
+          "claim_latex": "\\nabla g_{\\mathrm{lo}}^T f_{\\mathrm{st}} - (x v_x + y v_y)/l = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "saltation_maps_flow",
+          "claim_latex": "\\Xi f^- - f^+ = 0",
+          "residual_latex": "\\left[\\begin{matrix}0\\\\0\\\\0\\\\0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "tangent_vector_is_tangent",
+          "claim_latex": "\\nabla g_{\\mathrm{lo}}^T w = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "saltation_tangent_identity",
+          "claim_latex": "\\nabla g^T w = 0 \\;\\Rightarrow\\; \\Xi w - w = 0",
+          "residual_latex": "\\left[\\begin{matrix}0\\\\0\\\\0\\\\0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "liftoff_vector_field_continuous",
+          "claim_latex": "f_{\\mathrm{st}}\\big|_{l=l_0} - f_{\\mathrm{fl}} = 0",
+          "residual_latex": "\\left[\\begin{matrix}0\\\\0\\\\0\\\\0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "saltation_liftoff_is_identity",
+          "claim_latex": "\\Xi_{\\mathrm{lo}} - I_4 = 0",
+          "residual_latex": "\\left[\\begin{matrix}0 & 0 & 0 & 0\\\\0 & 0 & 0 & 0\\\\0 & 0 & 0 & 0\\\\0 & 0 & 0 & 0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "S_apex_closed_form",
+          "claim_latex": "\\frac{\\partial z^+}{\\partial s_{\\mathrm{lo}}} - \\begin{bmatrix}0&1&0&v_y/g\\\\ 0&0&1&0\\end{bmatrix} = 0",
+          "residual_latex": "\\left[\\begin{matrix}0 & 0 & 0 & 0\\\\0 & 0 & 0 & 0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "monodromy_chain_dimensions",
+          "claim_latex": "\\left[\\frac{\\partial z^+}{\\partial s_{\\mathrm{lo}}}\\right]_{2\\times 4}\\Xi_{\\mathrm{lo}}\\Phi_{\\mathrm{st}}S_{0z}\\big|_{\\Xi=\\Phi=I} = \\begin{bmatrix}-\\frac{v_y}{g\\tau_1} & 0\\\\ 0 & 1\\end{bmatrix} \\in \\mathbb{R}^{2\\times 2}",
+          "residual_latex": "\\left[\\begin{matrix}0 & 0\\\\0 & 0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        }
+      ],
+      "n_checks": 15,
+      "n_passed": 15,
+      "verified": true
+    },
+    {
+      "id": "2",
+      "title": "SLIP-LIP 质心水平动力学的符号矩阵指数 A_d(T_s) 与 ZOH 输入矩阵 B_d(T_s)",
+      "note": "omega = sqrt(g / z_0) 为 LIP 的时间常数倒数；连续状态 x_c = [x, v]^T，输入为落脚点 p_f。",
+      "formulas": [
+        {
+          "name": "A_c",
+          "kind": "definition",
+          "lhs_latex": "A_c",
+          "rhs_latex": "\\left[\\begin{matrix}0 & 1\\\\\\omega^{2} & 0\\end{matrix}\\right]",
+          "latex": "A_c = \\left[\\begin{matrix}0 & 1\\\\\\omega^{2} & 0\\end{matrix}\\right]",
+          "description": "LIP 质心水平连续状态矩阵",
+          "verified": true
+        },
+        {
+          "name": "B_c",
+          "kind": "definition",
+          "lhs_latex": "B_c",
+          "rhs_latex": "\\left[\\begin{matrix}0\\\\- \\omega^{2}\\end{matrix}\\right]",
+          "latex": "B_c = \\left[\\begin{matrix}0\\\\- \\omega^{2}\\end{matrix}\\right]",
+          "description": "LIP 质心水平连续输入矩阵（输入为绝对落脚点 p_f）",
+          "verified": true
+        },
+        {
+          "name": "omega",
+          "kind": "definition",
+          "lhs_latex": "\\omega",
+          "rhs_latex": "\\frac{\\sqrt{g}}{\\sqrt{z_{0}}}",
+          "latex": "\\omega = \\frac{\\sqrt{g}}{\\sqrt{z_{0}}}",
+          "description": "LIP 自然频率",
+          "verified": true
+        },
+        {
+          "name": "A_d",
+          "kind": "verified_result",
+          "lhs_latex": "A_d(T_s) = e^{A_c T_s}",
+          "rhs_latex": "\\left[\\begin{matrix}\\cosh{\\left(T_{s} \\omega \\right)} & \\frac{\\sinh{\\left(T_{s} \\omega \\right)}}{\\omega}\\\\\\omega \\sinh{\\left(T_{s} \\omega \\right)} & \\cosh{\\left(T_{s} \\omega \\right)}\\end{matrix}\\right]",
+          "latex": "A_d(T_s) = e^{A_c T_s} = \\left[\\begin{matrix}\\cosh{\\left(T_{s} \\omega \\right)} & \\frac{\\sinh{\\left(T_{s} \\omega \\right)}}{\\omega}\\\\\\omega \\sinh{\\left(T_{s} \\omega \\right)} & \\cosh{\\left(T_{s} \\omega \\right)}\\end{matrix}\\right]",
+          "description": "符号矩阵指数（精确闭式）",
+          "verified": true
+        },
+        {
+          "name": "det_A_d",
+          "kind": "verified_result",
+          "lhs_latex": "\\det A_d(T_s)",
+          "rhs_latex": "1",
+          "latex": "\\det A_d(T_s) = 1",
+          "description": "Liouville 公式：tr(A_c) = 0 ⇒ det(e^{A_c T_s}) = 1",
+          "verified": true
+        },
+        {
+          "name": "eig_A_d",
+          "kind": "verified_result",
+          "lhs_latex": "\\mathrm{spec}\\,A_d(T_s)",
+          "rhs_latex": "\\left[\\begin{matrix}e^{- T_{s} \\omega} & e^{T_{s} \\omega}\\end{matrix}\\right]",
+          "latex": "\\mathrm{spec}\\,A_d(T_s) = \\left[\\begin{matrix}e^{- T_{s} \\omega} & e^{T_{s} \\omega}\\end{matrix}\\right]",
+          "description": "开环离散极点 e^{± omega T_s}（含不稳定模态 e^{omega T_s} > 1）",
+          "verified": true
+        },
+        {
+          "name": "integrand",
+          "kind": "verified_result",
+          "lhs_latex": "e^{A_c \\tau} B_c",
+          "rhs_latex": "\\left[\\begin{matrix}- \\omega \\sinh{\\left(\\omega \\tau \\right)}\\\\- \\omega^{2} \\cosh{\\left(\\omega \\tau \\right)}\\end{matrix}\\right]",
+          "latex": "e^{A_c \\tau} B_c = \\left[\\begin{matrix}- \\omega \\sinh{\\left(\\omega \\tau \\right)}\\\\- \\omega^{2} \\cosh{\\left(\\omega \\tau \\right)}\\end{matrix}\\right]",
+          "description": "ZOH 积分被积函数（由 A_d 的闭式代入得到）",
+          "verified": true
+        },
+        {
+          "name": "B_d",
+          "kind": "verified_result",
+          "lhs_latex": "B_d(T_s) = \\int_0^{T_s} e^{A_c \\tau} B_c\\, d\\tau",
+          "rhs_latex": "\\left[\\begin{matrix}1 - \\cosh{\\left(T_{s} \\omega \\right)}\\\\- \\omega \\sinh{\\left(T_{s} \\omega \\right)}\\end{matrix}\\right]",
+          "latex": "B_d(T_s) = \\int_0^{T_s} e^{A_c \\tau} B_c\\, d\\tau = \\left[\\begin{matrix}1 - \\cosh{\\left(T_{s} \\omega \\right)}\\\\- \\omega \\sinh{\\left(T_{s} \\omega \\right)}\\end{matrix}\\right]",
+          "description": "零阶保持（ZOH）离散输入矩阵（精确闭式）",
+          "verified": true
+        }
+      ],
+      "checks": [
+        {
+          "name": "A_d_matrix_exponential",
+          "claim_latex": "e^{A_c T_s} - A_d^{\\mathrm{closed}} = 0",
+          "residual_latex": "\\left[\\begin{matrix}0 & 0\\\\0 & 0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "A_d_ode",
+          "claim_latex": "\\frac{d}{dT_s}A_d(T_s) - A_c A_d(T_s) = 0",
+          "residual_latex": "\\left[\\begin{matrix}0 & 0\\\\0 & 0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "A_d_initial",
+          "claim_latex": "A_d(0) - I_2 = 0",
+          "residual_latex": "\\left[\\begin{matrix}0 & 0\\\\0 & 0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "A_d_det_one",
+          "claim_latex": "\\det A_d(T_s) - 1 = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "A_d_eigenvalues",
+          "claim_latex": "\\det\\left(\\lambda I - A_d\\right) = \\left(\\lambda - e^{-\\omega T_s}\\right)\\left(\\lambda - e^{\\omega T_s}\\right)",
+          "residual_latex": "\\lambda e^{T_{s} \\omega} - 2 \\lambda \\cosh{\\left(T_{s} \\omega \\right)} + \\lambda e^{- T_{s} \\omega}",
+          "simplified_to_zero": true,
+          "simplify_method": "rewrite(exp)+simplify",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "A_d_unstable_gap_identity",
+          "claim_latex": "e^{\\omega T_s} - 1 - 2e^{\\omega T_s/2}\\sinh\\!\\left(\\frac{\\omega T_s}{2}\\right) = 0",
+          "residual_latex": "- 2 e^{\\frac{T_{s} \\omega}{2}} \\sinh{\\left(\\frac{T_{s} \\omega}{2} \\right)} + e^{T_{s} \\omega} - 1",
+          "simplified_to_zero": true,
+          "simplify_method": "rewrite(exp)+simplify",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "A_d_has_unstable_mode",
+          "claim_latex": "e^{\\omega T_s} > 1 \\quad\\forall\\, T_s > 0 \\;\\Rightarrow\\; A_d \\text{ 开环不稳定}",
+          "residual_latex": "e^{\\omega T_s} - 1 = 2e^{\\omega T_s/2}\\sinh(\\omega T_s/2) > 0",
+          "simplified_to_zero": true,
+          "simplify_method": "sympy-boolean",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "B_d_zoh_integral",
+          "claim_latex": "\\int_0^{T_s} e^{A_c\\tau}B_c\\,d\\tau - B_d^{\\mathrm{closed}} = 0",
+          "residual_latex": "\\left[\\begin{matrix}0\\\\0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "B_d_algebraic_identity",
+          "claim_latex": "A_c B_d(T_s) - \\left(A_d(T_s) - I\\right)B_c = 0",
+          "residual_latex": "\\left[\\begin{matrix}0\\\\0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "B_d_initial",
+          "claim_latex": "B_d(0) = 0",
+          "residual_latex": "\\left[\\begin{matrix}0\\\\0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "B_d_equilibrium_consistency",
+          "claim_latex": "A_d\\,[p_f,\\,0]^T + B_d\\,p_f - [p_f,\\,0]^T = 0",
+          "residual_latex": "\\left[\\begin{matrix}0\\\\0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        }
+      ],
+      "n_checks": 11,
+      "n_passed": 11,
+      "verified": true
+    },
+    {
+      "id": "3",
+      "title": "控制量取相对落脚点偏移 u_k = p_f - x_k 时的精确 1D 解耦、周期中立落脚点 u_star 及 Raibert 中性点一致性",
+      "note": "这一步是 2D -> 1D 降维的理论依据：速度行与位置状态精确解耦（非近似）。",
+      "formulas": [
+        {
+          "name": "step_map_abs",
+          "kind": "verified_result",
+          "lhs_latex": "\\begin{bmatrix}x_{k+1}\\\\ v_{k+1}\\end{bmatrix}",
+          "rhs_latex": "\\left[\\begin{matrix}- p_{f} \\cosh{\\left(T_{s} \\omega \\right)} + p_{f} + x_{k} \\cosh{\\left(T_{s} \\omega \\right)} + \\frac{v_{k} \\sinh{\\left(T_{s} \\omega \\right)}}{\\omega}\\\\- \\omega p_{f} \\sinh{\\left(T_{s} \\omega \\right)} + \\omega x_{k} \\sinh{\\left(T_{s} \\omega \\right)} + v_{k} \\cosh{\\left(T_{s} \\omega \\right)}\\end{matrix}\\right]",
+          "latex": "\\begin{bmatrix}x_{k+1}\\\\ v_{k+1}\\end{bmatrix} = \\left[\\begin{matrix}- p_{f} \\cosh{\\left(T_{s} \\omega \\right)} + p_{f} + x_{k} \\cosh{\\left(T_{s} \\omega \\right)} + \\frac{v_{k} \\sinh{\\left(T_{s} \\omega \\right)}}{\\omega}\\\\- \\omega p_{f} \\sinh{\\left(T_{s} \\omega \\right)} + \\omega x_{k} \\sinh{\\left(T_{s} \\omega \\right)} + v_{k} \\cosh{\\left(T_{s} \\omega \\right)}\\end{matrix}\\right]",
+          "description": "以绝对落脚点 p_f 为输入的一步状态转移",
+          "verified": true
+        },
+        {
+          "name": "step_map_rel",
+          "kind": "verified_result",
+          "lhs_latex": "\\begin{bmatrix}x_{k+1}\\\\ v_{k+1}\\end{bmatrix}",
+          "rhs_latex": "\\left[\\begin{matrix}- u_{k} \\cosh{\\left(T_{s} \\omega \\right)} + u_{k} + x_{k} + \\frac{v_{k} \\sinh{\\left(T_{s} \\omega \\right)}}{\\omega}\\\\- \\omega u_{k} \\sinh{\\left(T_{s} \\omega \\right)} + v_{k} \\cosh{\\left(T_{s} \\omega \\right)}\\end{matrix}\\right]",
+          "latex": "\\begin{bmatrix}x_{k+1}\\\\ v_{k+1}\\end{bmatrix} = \\left[\\begin{matrix}- u_{k} \\cosh{\\left(T_{s} \\omega \\right)} + u_{k} + x_{k} + \\frac{v_{k} \\sinh{\\left(T_{s} \\omega \\right)}}{\\omega}\\\\- \\omega u_{k} \\sinh{\\left(T_{s} \\omega \\right)} + v_{k} \\cosh{\\left(T_{s} \\omega \\right)}\\end{matrix}\\right]",
+          "description": "换元 u_k = p_f - x_k 后的状态转移（第二行不含 x_k）",
+          "verified": true
+        },
+        {
+          "name": "v_recursion",
+          "kind": "verified_result",
+          "lhs_latex": "v_{k+1}",
+          "rhs_latex": "- \\omega u_{k} \\sinh{\\left(T_{s} \\omega \\right)} + v_{k} \\cosh{\\left(T_{s} \\omega \\right)}",
+          "latex": "v_{k+1} = - \\omega u_{k} \\sinh{\\left(T_{s} \\omega \\right)} + v_{k} \\cosh{\\left(T_{s} \\omega \\right)}",
+          "description": "速度行精确解耦为 1D 标量方程",
+          "verified": true
+        },
+        {
+          "name": "a_1d",
+          "kind": "verified_result",
+          "lhs_latex": "a(T_s)",
+          "rhs_latex": "\\cosh{\\left(T_{s} \\omega \\right)}",
+          "latex": "a(T_s) = \\cosh{\\left(T_{s} \\omega \\right)}",
+          "description": "1D 速度子系统的状态系数",
+          "verified": true
+        },
+        {
+          "name": "b_1d",
+          "kind": "verified_result",
+          "lhs_latex": "b(T_s)",
+          "rhs_latex": "- \\omega \\sinh{\\left(T_{s} \\omega \\right)}",
+          "latex": "b(T_s) = - \\omega \\sinh{\\left(T_{s} \\omega \\right)}",
+          "description": "1D 速度子系统的输入系数",
+          "verified": true
+        },
+        {
+          "name": "u_star",
+          "kind": "verified_result",
+          "lhs_latex": "u^\\ast(T_s)",
+          "rhs_latex": "\\frac{v_{*} \\tanh{\\left(\\frac{T_{s} \\omega}{2} \\right)}}{\\omega}",
+          "latex": "u^\\ast(T_s) = \\frac{v_{*} \\tanh{\\left(\\frac{T_{s} \\omega}{2} \\right)}}{\\omega}",
+          "description": "周期（一步不变）中立落脚点偏移：v_{k+1} = v_k = v_* 的唯一解",
+          "verified": true
+        },
+        {
+          "name": "u_star_taylor5",
+          "kind": "verified_result",
+          "lhs_latex": "u^\\ast(T_s)\\big|_{T_s\\to 0}",
+          "rhs_latex": "\\left(\\frac{T_{s}^{5} \\omega^{4} v_{*}}{240} - \\frac{T_{s}^{3} \\omega^{2} v_{*}}{24} + \\frac{T_{s} v_{*}}{2}\\right) + O\\left(T_{s}^{6}\\right)",
+          "latex": "u^\\ast(T_s)\\big|_{T_s\\to 0} = \\left(\\frac{T_{s}^{5} \\omega^{4} v_{*}}{240} - \\frac{T_{s}^{3} \\omega^{2} v_{*}}{24} + \\frac{T_{s} v_{*}}{2}\\right) + O\\left(T_{s}^{6}\\right)",
+          "description": "T_s -> 0 的 5 阶泰勒展开",
+          "verified": true
+        },
+        {
+          "name": "u_raibert",
+          "kind": "verified_result",
+          "lhs_latex": "u_{\\mathrm{Raibert}}",
+          "rhs_latex": "\\frac{T_{s} v_{*}}{2}",
+          "latex": "u_{\\mathrm{Raibert}} = \\frac{T_{s} v_{*}}{2}",
+          "description": "Raibert 中性落脚点（一阶项）",
+          "verified": true
+        },
+        {
+          "name": "u_star_correction",
+          "kind": "verified_result",
+          "lhs_latex": "u^\\ast - u_{\\mathrm{Raibert}}",
+          "rhs_latex": "- \\frac{T_{s}^{3} \\omega^{2} v_{*}}{24} + \\frac{T_{s}^{5} \\omega^{4} v_{*}}{240} + O\\left(T_{s}^{7}\\right)",
+          "latex": "u^\\ast - u_{\\mathrm{Raibert}} = - \\frac{T_{s}^{3} \\omega^{2} v_{*}}{24} + \\frac{T_{s}^{5} \\omega^{4} v_{*}}{240} + O\\left(T_{s}^{7}\\right)",
+          "description": "Raibert 中性点相对精确 LIP 中立点的领头阶误差为 O(T_s^3)",
+          "verified": true
+        }
+      ],
+      "checks": [
+        {
+          "name": "row2_exact_decoupling",
+          "claim_latex": "\\left[A_d x_k + B_d(u_k + x_k)\\right]_2 - \\left(\\cosh(\\omega T_s)v_k - \\omega\\sinh(\\omega T_s)u_k\\right) = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "row2_independent_of_x",
+          "claim_latex": "\\partial v_{k+1}/\\partial x_k = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "a_b_identification",
+          "claim_latex": "v_{k+1} - (a v_k + b u_k) = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "u_star_solution",
+          "claim_latex": "\\mathrm{solve}\\left(v_* = \\cosh(\\omega T_s)v_* - \\omega\\sinh(\\omega T_s)u^\\ast\\right) - \\frac{v_*}{\\omega}\\tanh\\!\\left(\\frac{\\omega T_s}{2}\\right) = 0",
+          "residual_latex": "- \\frac{v_{*} \\left(\\tanh{\\left(\\frac{T_{s} \\omega}{2} \\right)} - \\frac{1}{\\tanh{\\left(T_{s} \\omega \\right)}} + \\frac{1}{\\sinh{\\left(T_{s} \\omega \\right)}}\\right)}{\\omega}",
+          "simplified_to_zero": true,
+          "simplify_method": "rewrite(exp)+simplify",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "u_star_is_fixed_point",
+          "claim_latex": "\\cosh(\\omega T_s)v_* - \\omega\\sinh(\\omega T_s)u^\\ast - v_* = 0",
+          "residual_latex": "- v_{*} \\left(\\sinh{\\left(T_{s} \\omega \\right)} \\tanh{\\left(\\frac{T_{s} \\omega}{2} \\right)} - \\cosh{\\left(T_{s} \\omega \\right)} + 1\\right)",
+          "simplified_to_zero": true,
+          "simplify_method": "rewrite(exp)+simplify",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "taylor_first_order_is_raibert",
+          "claim_latex": "\\left[u^\\ast\\right]_{T_s^1} T_s - \\tfrac{1}{2}v_* T_s = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "taylor_no_T0_term",
+          "claim_latex": "\\left[u^\\ast\\right]_{T_s^0} = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "taylor_no_even_terms",
+          "claim_latex": "\\left[u^\\ast\\right]_{T_s^2} = \\left[u^\\ast\\right]_{T_s^4} = 0",
+          "residual_latex": "\\left[\\begin{matrix}0\\\\0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "taylor_third_and_fifth_order",
+          "claim_latex": "\\left[u^\\ast\\right]_{T_s^3} = -\\frac{v_*\\omega^2}{24},\\quad\\left[u^\\ast\\right]_{T_s^5} = \\frac{v_*\\omega^4}{240}",
+          "residual_latex": "\\left[\\begin{matrix}0\\\\0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "raibert_is_limit",
+          "claim_latex": "\\lim_{T_s\\to 0^+} u^\\ast / T_s - \\tfrac{1}{2}v_* = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        }
+      ],
+      "n_checks": 10,
+      "n_passed": 10,
+      "verified": true
+    },
+    {
+      "id": "4",
+      "title": "L2(a) 一维标量 DARE 的唯一正根 p_star、闭式最优增益 K_star 与闭环极点 lambda_cl",
+      "note": "系统 e_{k+1} = a e_k + b u_k，代价 J = sum (q e_k^2 + r u_k^2)，a, b, q, r > 0。",
+      "formulas": [
+        {
+          "name": "DARE",
+          "kind": "definition",
+          "lhs_latex": "p",
+          "rhs_latex": "- \\frac{a^{2} b^{2} p^{2}}{b^{2} p + r} + a^{2} p + q",
+          "latex": "p = - \\frac{a^{2} b^{2} p^{2}}{b^{2} p + r} + a^{2} p + q",
+          "description": "一维标量离散代数 Riccati 方程（DARE）",
+          "verified": true
+        },
+        {
+          "name": "DARE_quadratic",
+          "kind": "verified_result",
+          "lhs_latex": "0",
+          "rhs_latex": "b^{2} p^{2} - p \\left(b^{2} q + r \\left(a^{2} - 1\\right)\\right) - q r",
+          "latex": "0 = b^{2} p^{2} - p \\left(b^{2} q + r \\left(a^{2} - 1\\right)\\right) - q r",
+          "description": "DARE 清分母（乘以 r + b^2 p > 0）后的等价二次方程",
+          "verified": true
+        },
+        {
+          "name": "DARE_discriminant",
+          "kind": "verified_result",
+          "lhs_latex": "\\Delta",
+          "rhs_latex": "4 b^{2} q r + \\left(b^{2} q + r \\left(a^{2} - 1\\right)\\right)^{2}",
+          "latex": "\\Delta = 4 b^{2} q r + \\left(b^{2} q + r \\left(a^{2} - 1\\right)\\right)^{2}",
+          "description": "判别式（恒 > 0 ⇒ 两个相异实根）",
+          "verified": true
+        },
+        {
+          "name": "p_star",
+          "kind": "verified_result",
+          "lhs_latex": "p^\\ast",
+          "rhs_latex": "\\frac{b^{2} q + r \\left(a^{2} - 1\\right) + \\sqrt{4 b^{2} q r + \\left(b^{2} q + r \\left(a^{2} - 1\\right)\\right)^{2}}}{2 b^{2}}",
+          "latex": "p^\\ast = \\frac{b^{2} q + r \\left(a^{2} - 1\\right) + \\sqrt{4 b^{2} q r + \\left(b^{2} q + r \\left(a^{2} - 1\\right)\\right)^{2}}}{2 b^{2}}",
+          "description": "DARE 的唯一正根（稳定化解）",
+          "verified": true
+        },
+        {
+          "name": "p_minus",
+          "kind": "verified_result",
+          "lhs_latex": "p^-",
+          "rhs_latex": "\\frac{b^{2} q + r \\left(a^{2} - 1\\right) - \\sqrt{4 b^{2} q r + \\left(b^{2} q + r \\left(a^{2} - 1\\right)\\right)^{2}}}{2 b^{2}}",
+          "latex": "p^- = \\frac{b^{2} q + r \\left(a^{2} - 1\\right) - \\sqrt{4 b^{2} q r + \\left(b^{2} q + r \\left(a^{2} - 1\\right)\\right)^{2}}}{2 b^{2}}",
+          "description": "DARE 的另一（负）根，非稳定化解",
+          "verified": true
+        },
+        {
+          "name": "root_product",
+          "kind": "verified_result",
+          "lhs_latex": "p^\\ast \\cdot p^-",
+          "rhs_latex": "- \\frac{q r}{b^{2}}",
+          "latex": "p^\\ast \\cdot p^- = - \\frac{q r}{b^{2}}",
+          "description": "两根之积为负 ⇒ 二次函数在 0 两侧异号 ⇒ 恰有一个正根（正根唯一）",
+          "verified": true
+        },
+        {
+          "name": "K_star",
+          "kind": "verified_result",
+          "lhs_latex": "K^\\ast = \\frac{a b p^\\ast}{r + b^2 p^\\ast}",
+          "rhs_latex": "\\frac{a^{2} r - b^{2} q - r + \\sqrt{a^{4} r^{2} + 2 a^{2} b^{2} q r - 2 a^{2} r^{2} + b^{4} q^{2} + 2 b^{2} q r + r^{2}}}{2 a b r}",
+          "latex": "K^\\ast = \\frac{a b p^\\ast}{r + b^2 p^\\ast} = \\frac{a^{2} r - b^{2} q - r + \\sqrt{a^{4} r^{2} + 2 a^{2} b^{2} q r - 2 a^{2} r^{2} + b^{4} q^{2} + 2 b^{2} q r + r^{2}}}{2 a b r}",
+          "description": "闭式最优反馈增益（u_k = -K^* e_k）",
+          "verified": true
+        },
+        {
+          "name": "lambda_cl",
+          "kind": "verified_result",
+          "lhs_latex": "\\lambda_{\\mathrm{cl}} = a - bK^\\ast = \\frac{a r}{r + b^2 p^\\ast}",
+          "rhs_latex": "\\frac{a^{2} r + b^{2} q + r - \\sqrt{a^{4} r^{2} + 2 a^{2} b^{2} q r - 2 a^{2} r^{2} + b^{4} q^{2} + 2 b^{2} q r + r^{2}}}{2 a r}",
+          "latex": "\\lambda_{\\mathrm{cl}} = a - bK^\\ast = \\frac{a r}{r + b^2 p^\\ast} = \\frac{a^{2} r + b^{2} q + r - \\sqrt{a^{4} r^{2} + 2 a^{2} b^{2} q r - 2 a^{2} r^{2} + b^{4} q^{2} + 2 b^{2} q r + r^{2}}}{2 a r}",
+          "description": "闭环极点",
+          "verified": true
+        },
+        {
+          "name": "closed_loop_margin",
+          "kind": "verified_result",
+          "lhs_latex": "1 - \\lambda_{\\mathrm{cl}}^2",
+          "rhs_latex": "\\frac{q + r\\left(K^\\ast\\right)^2}{p^\\ast} > 0",
+          "latex": "1 - \\lambda_{\\mathrm{cl}}^2 = \\frac{q + r\\left(K^\\ast\\right)^2}{p^\\ast} > 0",
+          "description": "由 Joseph 形式得闭环渐近稳定（|lambda_cl| < 1），因 p^* > 0 且 q, r > 0",
+          "verified": true
+        }
+      ],
+      "checks": [
+        {
+          "name": "DARE_quadratic_equivalence",
+          "claim_latex": "\\left(q + a^2p - \\frac{a^2b^2p^2}{r+b^2p} - p\\right)\\left(r + b^2p\\right) + \\left\\{b^2p^2 - \\left[(a^2-1)r + qb^2\\right]p - qr\\right\\} = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "discriminant_positive",
+          "claim_latex": "\\Delta > 0 \\quad\\forall\\, a,b,q,r > 0",
+          "residual_latex": "\\Delta = \\left[(a^2-1)r + qb^2\\right]^2 + 4b^2qr,\\ 4b^2qr > 0",
+          "simplified_to_zero": true,
+          "simplify_method": "sympy-boolean",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "p_star_is_root",
+          "claim_latex": "b^2(p^\\ast)^2 - \\left[(a^2-1)r + qb^2\\right]p^\\ast - qr = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "p_minus_is_root",
+          "claim_latex": "b^2(p^-)^2 - \\left[(a^2-1)r + qb^2\\right]p^- - qr = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "roots_match_sympy_solve",
+          "claim_latex": "\\mathrm{solve}\\left(b^2p^2 - \\left[(a^2-1)r+qb^2\\right]p - qr,\\, p\\right) = \\{p^-,\\, p^\\ast\\}",
+          "residual_latex": "\\left[\\begin{matrix}0\\\\0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "vieta_relations",
+          "claim_latex": "p^\\ast + p^- = \\frac{(a^2-1)r + qb^2}{b^2},\\qquad p^\\ast p^- = -\\frac{qr}{b^2}",
+          "residual_latex": "\\left[\\begin{matrix}0\\\\0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "DARE_residual_zero",
+          "claim_latex": "q + a^2p^\\ast - \\frac{a^2b^2(p^\\ast)^2}{r + b^2p^\\ast} - p^\\ast = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "roots_generic_form",
+          "claim_latex": "p^{\\pm} = \\frac{S \\pm \\sqrt{S^2 + c}}{2b^2},\\quad S = (a^2-1)r + qb^2,\\ c = 4b^2qr > 0",
+          "residual_latex": "\\left[\\begin{matrix}0\\\\0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "p_star_branch_rationalization",
+          "claim_latex": "\\left.p^\\ast\\right|_{S = -S_+} - \\frac{c}{2b^2\\left(\\sqrt{S_+^2 + c} + S_+\\right)} = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "p_star_positive",
+          "claim_latex": "p^\\ast > 0\\quad\\forall\\, a,b,q,r > 0",
+          "residual_latex": "S>0:\\ S+\\sqrt{S^2+c}>0;\\quad S<0:\\ \\frac{c}{2b^2(\\sqrt{S_+^2+c}+S_+)}>0;\\quad S=0:\\ \\sqrt{c}/(2b^2)>0",
+          "simplified_to_zero": true,
+          "simplify_method": "sympy-boolean",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "p_minus_branch_rationalization",
+          "claim_latex": "\\left.p^-\\right|_{S = S_+} + \\frac{c}{2b^2\\left(\\sqrt{S_+^2+c} + S_+\\right)} = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "p_minus_negative",
+          "claim_latex": "p^- < 0\\quad\\forall\\, a,b,q,r > 0",
+          "residual_latex": "S<0:\\ -S_+-\\sqrt{S_+^2+c}<0;\\quad S>0:\\ -\\frac{c}{2b^2(\\sqrt{S_+^2+c}+S_+)}<0;\\quad S=0:\\ -\\sqrt{c}/(2b^2)<0",
+          "simplified_to_zero": true,
+          "simplify_method": "sympy-boolean",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "unique_positive_root",
+          "claim_latex": "p^\\ast > 0 > p^- \\;\\Rightarrow\\; \\text{DARE 正解唯一}",
+          "residual_latex": "p^\\ast p^- = -qr/b^2 < 0",
+          "simplified_to_zero": true,
+          "simplify_method": "sympy-boolean",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "lambda_cl_identity",
+          "claim_latex": "\\left(a - bK^\\ast\\right) - \\frac{ar}{r + b^2p^\\ast} = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "sign_invariance_in_b",
+          "claim_latex": "p^\\ast(-b) = p^\\ast(b),\\quad \\lambda_{\\mathrm{cl}}(-b) = \\lambda_{\\mathrm{cl}}(b),\\quad K^\\ast(-b) = -K^\\ast(b)",
+          "residual_latex": "\\left[\\begin{matrix}0\\\\0\\\\0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "joseph_form_consistency",
+          "claim_latex": "p^\\ast - \\left(q + r (K^\\ast)^2 + \\lambda_{\\mathrm{cl}}^2 p^\\ast\\right) = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "closed_loop_stable",
+          "claim_latex": "\\left(1 - \\lambda_{\\mathrm{cl}}^2\\right) - \\frac{q + r(K^\\ast)^2}{p^\\ast} = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        }
+      ],
+      "n_checks": 17,
+      "n_passed": 17,
+      "verified": true
+    },
+    {
+      "id": "5",
+      "title": "极端参数退化极限（a, b, q, r > 0）：r -> 0+ 的 deadbeat 极限，r -> +oo 的不稳定/稳定开环两分支",
+      "note": "重点：r -> +oo 且 a > 1 时闭环极点有非零极限 1/a（不稳定极点被“反射”到单位圆内）。",
+      "formulas": [
+        {
+          "name": "limit_r0_p",
+          "kind": "verified_result",
+          "lhs_latex": null,
+          "rhs_latex": null,
+          "latex": "\\lim_{r\\to 0^+} p^\\ast = q",
+          "description": "控制免费时代价只剩状态惩罚一项",
+          "verified": true
+        },
+        {
+          "name": "limit_r0_K",
+          "kind": "verified_result",
+          "lhs_latex": null,
+          "rhs_latex": null,
+          "latex": "\\lim_{r\\to 0^+} K^\\ast = \\frac{a}{b}",
+          "description": "deadbeat 增益",
+          "verified": true
+        },
+        {
+          "name": "limit_r0_lambda",
+          "kind": "verified_result",
+          "lhs_latex": null,
+          "rhs_latex": null,
+          "latex": "\\lim_{r\\to 0^+}\\lambda_{\\mathrm{cl}} = 0",
+          "description": "一步死拍（deadbeat）：闭环极点落到原点",
+          "verified": true
+        },
+        {
+          "name": "limit_rinf_unstable_K",
+          "kind": "verified_result",
+          "lhs_latex": null,
+          "rhs_latex": null,
+          "latex": "\\lim_{r\\to+\\infty} K^\\ast = \\frac{a^2 - 1}{a b}\\qquad (a > 1)",
+          "description": "开环不稳定时控制不能放弃，增益有非零极限",
+          "verified": true
+        },
+        {
+          "name": "limit_rinf_unstable_lambda",
+          "kind": "verified_result",
+          "lhs_latex": null,
+          "rhs_latex": null,
+          "latex": "\\lim_{r\\to+\\infty}\\lambda_{\\mathrm{cl}} = \\frac{1}{a}\\qquad (a > 1)",
+          "description": "不稳定极点 a 被“反射”为 1/a（仍在单位圆内，非零极限！）",
+          "verified": true
+        },
+        {
+          "name": "limit_rinf_unstable_p",
+          "kind": "verified_result",
+          "lhs_latex": null,
+          "rhs_latex": null,
+          "latex": "p^\\ast \\sim \\frac{a^2 - 1}{b^2}\\,r \\qquad (a > 1,\\ r\\to+\\infty)",
+          "description": "代价函数本身发散，但 K 与 lambda 收敛",
+          "verified": true
+        },
+        {
+          "name": "limit_rinf_stable_K",
+          "kind": "verified_result",
+          "lhs_latex": null,
+          "rhs_latex": null,
+          "latex": "\\lim_{r\\to+\\infty}K^\\ast = 0\\qquad (0 < a < 1)",
+          "description": "开环已稳定 ⇒ 控制太贵就不控",
+          "verified": true
+        },
+        {
+          "name": "limit_rinf_stable_lambda",
+          "kind": "verified_result",
+          "lhs_latex": null,
+          "rhs_latex": null,
+          "latex": "\\lim_{r\\to+\\infty}\\lambda_{\\mathrm{cl}} = a\\qquad (0 < a < 1)",
+          "description": "闭环退化为开环",
+          "verified": true
+        },
+        {
+          "name": "limit_rinf_stable_p",
+          "kind": "verified_result",
+          "lhs_latex": null,
+          "rhs_latex": null,
+          "latex": "\\lim_{r\\to+\\infty}p^\\ast = \\frac{q}{1 - a^2}\\qquad (0 < a < 1)",
+          "description": "代价收敛为无控的 Lyapunov 解",
+          "verified": true
+        },
+        {
+          "name": "reflection_rule",
+          "kind": "verified_result",
+          "lhs_latex": "\\lambda_{\\mathrm{cl}}^{r\\to\\infty}",
+          "rhs_latex": "\\begin{cases} a, & 0 < a < 1 \\\\[1mm] 1/a, & a > 1\\end{cases}",
+          "latex": "\\lambda_{\\mathrm{cl}}^{r\\to\\infty} = \\begin{cases} a, & 0 < a < 1 \\\\[1mm] 1/a, & a > 1\\end{cases}",
+          "description": "“不稳定极点反射”规则：稳定模态保持不变，不稳定模态 a 映到 1/a",
+          "verified": true
+        },
+        {
+          "name": "slip_lip_branch",
+          "kind": "verified_result",
+          "lhs_latex": null,
+          "rhs_latex": null,
+          "latex": "a(T_s) = \\cosh(\\omega T_s) > 1 \\;\\Longrightarrow\\; \\lim_{r\\to\\infty}\\lambda_{\\mathrm{cl}} = \\frac{1}{\\cosh(\\omega T_s)} \\ne 0",
+          "description": "SLIP-LIP 的 1D 速度子系统对任意 T_s > 0 都开环不稳定，故 r -> oo 时增益不趋于 0",
+          "verified": true
+        },
+        {
+          "name": "slip_lip_K_inf",
+          "kind": "verified_result",
+          "lhs_latex": "\\lim_{r\\to\\infty}K^\\ast\\Big|_{a=\\cosh(\\omega T_s)}",
+          "rhs_latex": "\\frac{\\sinh^{2}{\\left(T_{s} \\omega \\right)}}{b \\cosh{\\left(T_{s} \\omega \\right)}}",
+          "latex": "\\lim_{r\\to\\infty}K^\\ast\\Big|_{a=\\cosh(\\omega T_s)} = \\frac{\\sinh^{2}{\\left(T_{s} \\omega \\right)}}{b \\cosh{\\left(T_{s} \\omega \\right)}}",
+          "description": "SLIP-LIP 1D 子系统在控制极贵极限下的非零增益（此处仅代入 a = cosh(omega T_s)，b 仍沿用条目 4 的 b > 0 假设；实际 LIP 的 b = -omega sinh(omega T_s) < 0 时 K^* 整体变号而 lambda_cl 不变——见条目 4 的 b -> -b 不变性检验）",
+          "verified": true
+        }
+      ],
+      "checks": [
+        {
+          "name": "limit_r_to_0_p",
+          "claim_latex": "\\lim_{r\\to 0^+}p^\\ast - q = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "limit_r_to_0_K",
+          "claim_latex": "\\lim_{r\\to 0^+}K^\\ast - a/b = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "limit_r_to_0_lambda",
+          "claim_latex": "\\lim_{r\\to 0^+}\\lambda_{\\mathrm{cl}} - 0 = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "limit_r_to_inf_unstable_K",
+          "claim_latex": "\\lim_{r\\to+\\infty}K^\\ast - \\frac{a^2-1}{ab} = 0\\quad (a = 1 + d,\\ d > 0)",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "limit_r_to_inf_unstable_lambda",
+          "claim_latex": "\\lim_{r\\to+\\infty}\\lambda_{\\mathrm{cl}} - \\frac{1}{a} = 0\\quad (a = 1 + d,\\ d > 0)",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "limit_r_to_inf_unstable_p_rate",
+          "claim_latex": "\\lim_{r\\to+\\infty} p^\\ast / r - \\frac{a^2-1}{b^2} = 0\\quad (a = 1 + d,\\ d > 0)",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "limit_r_to_inf_unstable_lambda_nonzero",
+          "claim_latex": "\\lim_{r\\to+\\infty}\\lambda_{\\mathrm{cl}}\\Big|_{a>1} \\ne 0 \\;\\text{（与 } a<1 \\text{ 分支本质不同）}",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "limit_r_to_inf_stable_K",
+          "claim_latex": "\\lim_{r\\to+\\infty}K^\\ast - 0 = 0\\quad (a = 1/(1+d),\\ d > 0)",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "limit_r_to_inf_stable_lambda",
+          "claim_latex": "\\lim_{r\\to+\\infty}\\lambda_{\\mathrm{cl}} - a = 0\\quad (a = 1/(1+d),\\ d > 0)",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "limit_r_to_inf_stable_p",
+          "claim_latex": "\\lim_{r\\to+\\infty}p^\\ast - \\frac{q}{1-a^2} = 0\\quad (a = 1/(1+d),\\ d > 0)",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "reflection_rule_consistency",
+          "claim_latex": "\\left(\\lim_{r\\to\\infty}\\lambda_{\\mathrm{cl}}\\right)_{a>1}\\cdot a = 1\\;\\wedge\\;\\left(\\lim_{r\\to\\infty}\\lambda_{\\mathrm{cl}}\\right)_{a<1} = a",
+          "residual_latex": "\\left[\\begin{matrix}0\\\\0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "slip_lip_a_minus_one_identity",
+          "claim_latex": "\\cosh(\\omega T_s) - 1 - 2\\sinh^2\\!\\left(\\frac{\\omega T_s}{2}\\right) = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "slip_lip_a_gt_1",
+          "claim_latex": "a(T_s) = \\cosh(\\omega T_s) > 1 \\quad \\forall\\, T_s > 0",
+          "residual_latex": "a - 1 = 2\\sinh^2(\\omega T_s/2) > 0",
+          "simplified_to_zero": true,
+          "simplify_method": "sympy-boolean",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "slip_lip_reflected_pole",
+          "claim_latex": "\\lim_{r\\to\\infty}\\lambda_{\\mathrm{cl}}\\Big|_{a=\\cosh(\\omega T_s)} = \\mathrm{sech}(\\omega T_s) \\ne 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "slip_lip_K_inf_closed_form",
+          "claim_latex": "\\lim_{r\\to\\infty}K^\\ast\\Big|_{a=\\cosh(\\omega T_s)} - \\frac{\\sinh^2(\\omega T_s)}{b\\cosh(\\omega T_s)} = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        }
+      ],
+      "n_checks": 15,
+      "n_passed": 15,
+      "verified": true
+    },
+    {
+      "id": "6",
+      "title": "2D SLIP-LIP 两步可控性矩阵 C_2 = [B_d, A_d B_d] 的行列式与两步可控性 Gramian W_c(2) 的行列式及其 T_s -> 0+ 领头阶",
+      "note": "小 T_s 下 det(C_2) = O(T_s^3)、det(W_c(2)) = O(T_s^6)，解释了 T_s -> 0 时 Gramian 条件数爆炸（近秩亏）的根源。",
+      "formulas": [
+        {
+          "name": "A_d_B_d",
+          "kind": "verified_result",
+          "lhs_latex": "A_d B_d",
+          "rhs_latex": "\\left[\\begin{matrix}\\cosh{\\left(T_{s} \\omega \\right)} - \\cosh{\\left(2 T_{s} \\omega \\right)}\\\\\\omega \\left(\\sinh{\\left(T_{s} \\omega \\right)} - \\sinh{\\left(2 T_{s} \\omega \\right)}\\right)\\end{matrix}\\right]",
+          "latex": "A_d B_d = \\left[\\begin{matrix}\\cosh{\\left(T_{s} \\omega \\right)} - \\cosh{\\left(2 T_{s} \\omega \\right)}\\\\\\omega \\left(\\sinh{\\left(T_{s} \\omega \\right)} - \\sinh{\\left(2 T_{s} \\omega \\right)}\\right)\\end{matrix}\\right]",
+          "description": "可控性矩阵第二列",
+          "verified": true
+        },
+        {
+          "name": "C_2",
+          "kind": "verified_result",
+          "lhs_latex": "\\mathcal{C}_2 = \\begin{bmatrix}B_d & A_d B_d\\end{bmatrix}",
+          "rhs_latex": "\\left[\\begin{matrix}1 - \\cosh{\\left(T_{s} \\omega \\right)} & \\cosh{\\left(T_{s} \\omega \\right)} - \\cosh{\\left(2 T_{s} \\omega \\right)}\\\\- \\omega \\sinh{\\left(T_{s} \\omega \\right)} & \\omega \\left(\\sinh{\\left(T_{s} \\omega \\right)} - \\sinh{\\left(2 T_{s} \\omega \\right)}\\right)\\end{matrix}\\right]",
+          "latex": "\\mathcal{C}_2 = \\begin{bmatrix}B_d & A_d B_d\\end{bmatrix} = \\left[\\begin{matrix}1 - \\cosh{\\left(T_{s} \\omega \\right)} & \\cosh{\\left(T_{s} \\omega \\right)} - \\cosh{\\left(2 T_{s} \\omega \\right)}\\\\- \\omega \\sinh{\\left(T_{s} \\omega \\right)} & \\omega \\left(\\sinh{\\left(T_{s} \\omega \\right)} - \\sinh{\\left(2 T_{s} \\omega \\right)}\\right)\\end{matrix}\\right]",
+          "description": "两步可控性（Kalman）矩阵",
+          "verified": true
+        },
+        {
+          "name": "det_C_2",
+          "kind": "verified_result",
+          "lhs_latex": "\\det \\mathcal{C}_2",
+          "rhs_latex": "- 2 \\omega \\left(\\cosh{\\left(T_{s} \\omega \\right)} - 1\\right) \\sinh{\\left(T_{s} \\omega \\right)}",
+          "latex": "\\det \\mathcal{C}_2 = - 2 \\omega \\left(\\cosh{\\left(T_{s} \\omega \\right)} - 1\\right) \\sinh{\\left(T_{s} \\omega \\right)}",
+          "description": "两步可控性矩阵行列式（闭式）",
+          "verified": true
+        },
+        {
+          "name": "det_C_2_alt",
+          "kind": "verified_result",
+          "lhs_latex": "\\det\\mathcal{C}_2",
+          "rhs_latex": "- 4 \\omega \\sinh^{2}{\\left(\\frac{T_{s} \\omega}{2} \\right)} \\sinh{\\left(T_{s} \\omega \\right)}",
+          "latex": "\\det\\mathcal{C}_2 = - 4 \\omega \\sinh^{2}{\\left(\\frac{T_{s} \\omega}{2} \\right)} \\sinh{\\left(T_{s} \\omega \\right)}",
+          "description": "等价紧凑形式（显式负号 ⇒ 对任意 T_s > 0 严格非零 ⇒ 两步可控）",
+          "verified": true
+        },
+        {
+          "name": "W_c_2",
+          "kind": "verified_result",
+          "lhs_latex": "W_c(2) = B_d B_d^T + A_d B_d B_d^T A_d^T",
+          "rhs_latex": "\\left[\\begin{matrix}- 3 \\cosh{\\left(T_{s} \\omega \\right)} + \\cosh^{2}{\\left(2 T_{s} \\omega \\right)} + \\cosh{\\left(2 T_{s} \\omega \\right)} - \\cosh{\\left(3 T_{s} \\omega \\right)} + 2 & 4 \\omega \\left(\\cosh{\\left(T_{s} \\omega \\right)} - 1\\right) \\sinh{\\left(T_{s} \\omega \\right)} \\cosh^{2}{\\left(T_{s} \\omega \\right)}\\\\4 \\omega \\left(\\cosh{\\left(T_{s} \\omega \\right)} - 1\\right) \\sinh{\\left(T_{s} \\omega \\right)} \\cosh^{2}{\\left(T_{s} \\omega \\right)} & \\omega^{2} \\left(4 \\sinh^{2}{\\left(T_{s} \\omega \\right)} - 4 \\cosh{\\left(T_{s} \\omega \\right)} + 6\\right) \\sinh^{2}{\\left(T_{s} \\omega \\right)}\\end{matrix}\\right]",
+          "latex": "W_c(2) = B_d B_d^T + A_d B_d B_d^T A_d^T = \\left[\\begin{matrix}- 3 \\cosh{\\left(T_{s} \\omega \\right)} + \\cosh^{2}{\\left(2 T_{s} \\omega \\right)} + \\cosh{\\left(2 T_{s} \\omega \\right)} - \\cosh{\\left(3 T_{s} \\omega \\right)} + 2 & 4 \\omega \\left(\\cosh{\\left(T_{s} \\omega \\right)} - 1\\right) \\sinh{\\left(T_{s} \\omega \\right)} \\cosh^{2}{\\left(T_{s} \\omega \\right)}\\\\4 \\omega \\left(\\cosh{\\left(T_{s} \\omega \\right)} - 1\\right) \\sinh{\\left(T_{s} \\omega \\right)} \\cosh^{2}{\\left(T_{s} \\omega \\right)} & \\omega^{2} \\left(4 \\sinh^{2}{\\left(T_{s} \\omega \\right)} - 4 \\cosh{\\left(T_{s} \\omega \\right)} + 6\\right) \\sinh^{2}{\\left(T_{s} \\omega \\right)}\\end{matrix}\\right]",
+          "description": "两步可控性 Gramian",
+          "verified": true
+        },
+        {
+          "name": "det_W_c_2",
+          "kind": "verified_result",
+          "lhs_latex": "\\det W_c(2)",
+          "rhs_latex": "4 \\omega^{2} \\left(\\cosh{\\left(T_{s} \\omega \\right)} - 1\\right)^{2} \\sinh^{2}{\\left(T_{s} \\omega \\right)}",
+          "latex": "\\det W_c(2) = 4 \\omega^{2} \\left(\\cosh{\\left(T_{s} \\omega \\right)} - 1\\right)^{2} \\sinh^{2}{\\left(T_{s} \\omega \\right)}",
+          "description": "= \\left(\\det\\mathcal{C}_2\\right)^2",
+          "verified": true
+        },
+        {
+          "name": "det_C_2_leading",
+          "kind": "verified_result",
+          "lhs_latex": "\\det\\mathcal{C}_2\\big|_{T_s\\to 0^+}",
+          "rhs_latex": "- T_{s}^{3} \\omega^{4} + O\\left(T_{s}^{5}\\right)",
+          "latex": "\\det\\mathcal{C}_2\\big|_{T_s\\to 0^+} = - T_{s}^{3} \\omega^{4} + O\\left(T_{s}^{5}\\right)",
+          "description": "精确领头阶 O(T_s^3)",
+          "verified": true
+        },
+        {
+          "name": "det_W_c_2_leading",
+          "kind": "verified_result",
+          "lhs_latex": "\\det W_c(2)\\big|_{T_s\\to 0^+}",
+          "rhs_latex": "T_{s}^{6} \\omega^{8} + O\\left(T_{s}^{8}\\right)",
+          "latex": "\\det W_c(2)\\big|_{T_s\\to 0^+} = T_{s}^{6} \\omega^{8} + O\\left(T_{s}^{8}\\right)",
+          "description": "精确领头阶 O(T_s^6)",
+          "verified": true
+        },
+        {
+          "name": "det_C_2_series",
+          "kind": "verified_result",
+          "lhs_latex": "\\det\\mathcal{C}_2",
+          "rhs_latex": "\\left(- \\frac{T_{s}^{7} \\omega^{8}}{40} - \\frac{T_{s}^{5} \\omega^{6}}{4} - T_{s}^{3} \\omega^{4}\\right) + O\\left(T_{s}^{8}\\right)",
+          "latex": "\\det\\mathcal{C}_2 = \\left(- \\frac{T_{s}^{7} \\omega^{8}}{40} - \\frac{T_{s}^{5} \\omega^{6}}{4} - T_{s}^{3} \\omega^{4}\\right) + O\\left(T_{s}^{8}\\right)",
+          "description": "det(C_2) 的 7 阶展开",
+          "verified": true
+        },
+        {
+          "name": "det_W_c_2_series",
+          "kind": "verified_result",
+          "lhs_latex": "\\det W_c(2)",
+          "rhs_latex": "\\left(\\frac{T_{s}^{8} \\omega^{10}}{2} + T_{s}^{6} \\omega^{8}\\right) + O\\left(T_{s}^{10}\\right)",
+          "latex": "\\det W_c(2) = \\left(\\frac{T_{s}^{8} \\omega^{10}}{2} + T_{s}^{6} \\omega^{8}\\right) + O\\left(T_{s}^{10}\\right)",
+          "description": "det(W_c(2)) 的 9 阶展开",
+          "verified": true
+        },
+        {
+          "name": "B_d_small_Ts",
+          "kind": "verified_result",
+          "lhs_latex": "B_d(T_s)\\big|_{T_s\\to 0^+}",
+          "rhs_latex": "\\left[\\begin{matrix}- \\frac{T_{s}^{2} \\omega^{2}}{2}\\\\- T_{s} \\omega^{2}\\end{matrix}\\right]",
+          "latex": "B_d(T_s)\\big|_{T_s\\to 0^+} = \\left[\\begin{matrix}- \\frac{T_{s}^{2} \\omega^{2}}{2}\\\\- T_{s} \\omega^{2}\\end{matrix}\\right]",
+          "description": "小 T_s 下输入权限 O(T_s)（位置行更弱，O(T_s^2)）⇒ Gramian 近秩亏",
+          "verified": true
+        }
+      ],
+      "checks": [
+        {
+          "name": "det_C2_closed_form",
+          "claim_latex": "\\det\\mathcal{C}_2 - 2\\omega\\sinh(\\omega T_s)\\left(1 - \\cosh(\\omega T_s)\\right) = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "det_C2_alt_form",
+          "claim_latex": "2\\omega\\sinh(\\omega T_s)(1 - \\cosh(\\omega T_s)) + 4\\omega\\sinh(\\omega T_s)\\sinh^2(\\omega T_s/2) = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "gramian_is_C2_C2T",
+          "claim_latex": "W_c(2) - \\mathcal{C}_2\\mathcal{C}_2^T = 0",
+          "residual_latex": "\\left[\\begin{matrix}0 & 0\\\\0 & 0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "det_Wc_equals_det_C2_squared",
+          "claim_latex": "\\det W_c(2) - \\left(\\det \\mathcal{C}_2\\right)^2 = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "det_C2_leading_order",
+          "claim_latex": "\\lim_{T_s\\to 0^+}\\frac{\\det\\mathcal{C}_2}{T_s^3} = -\\omega^4",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "det_C2_leading_order_series",
+          "claim_latex": "\\left[\\det\\mathcal{C}_2\\right]_{T_s^3} = -\\omega^4 \\;\\wedge\\;\\left[\\det\\mathcal{C}_2\\right]_{T_s^{0,1,2}} = 0",
+          "residual_latex": "\\left[\\begin{matrix}0\\\\0\\\\0\\\\0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "det_Wc_leading_order",
+          "claim_latex": "\\lim_{T_s\\to 0^+}\\frac{\\det W_c(2)}{T_s^6} = \\omega^8",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "det_Wc_leading_order_series",
+          "claim_latex": "\\left[\\det W_c(2)\\right]_{T_s^6} = \\omega^8 \\;\\wedge\\;\\left[\\det W_c(2)\\right]_{T_s^{<6}} = 0",
+          "residual_latex": "\\left[\\begin{matrix}0\\\\0\\\\0\\\\0\\\\0\\\\0\\\\0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "series_consistency",
+          "claim_latex": "\\left[\\det\\mathcal{C}_2\\right]_{\\le 7} = -\\omega^4T_s^3 - \\frac{\\omega^6T_s^5}{4} - \\frac{\\omega^8T_s^7}{40},\\qquad \\left[\\det W_c(2)\\right]_{\\le 8} = \\omega^8T_s^6 + \\frac{\\omega^{10}T_s^8}{2}",
+          "residual_latex": "\\left[\\begin{matrix}0\\\\0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "controllability_det_strictly_negative",
+          "claim_latex": "\\det\\mathcal{C}_2 = -4\\omega\\sinh(\\omega T_s)\\sinh^2\\!\\left(\\frac{\\omega T_s}{2}\\right) < 0 \\quad\\forall\\, T_s > 0\\;\\Rightarrow\\; \\mathrm{rank}\\,\\mathcal{C}_2 = 2",
+          "residual_latex": "\\omega > 0,\\ \\sinh(\\omega T_s) > 0,\\ \\sinh^2(\\omega T_s/2) > 0",
+          "simplified_to_zero": true,
+          "simplify_method": "sympy-boolean",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "gramian_det_strictly_positive",
+          "claim_latex": "\\det W_c(2) = \\left(\\det\\mathcal{C}_2\\right)^2 > 0\\quad\\forall\\, T_s > 0 \\;\\Rightarrow\\; W_c(2) \\succ 0",
+          "residual_latex": "\\det W_c(2) = (\\det\\mathcal{C}_2)^2,\\ \\det\\mathcal{C}_2 \\ne 0",
+          "simplified_to_zero": true,
+          "simplify_method": "sympy-boolean",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "B_d_small_Ts_order",
+          "claim_latex": "\\lim_{T_s\\to 0^+} \\left[B_d\\right]_2 / T_s = -\\omega^2",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "B_d_small_Ts_vector",
+          "claim_latex": "\\lim_{T_s\\to0^+}\\frac{\\left[B_d\\right]_1}{T_s^2} = -\\frac{\\omega^2}{2},\\qquad \\lim_{T_s\\to0^+}\\frac{\\left[B_d\\right]_2}{T_s} = -\\omega^2",
+          "residual_latex": "\\left[\\begin{matrix}0\\\\0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        }
+      ],
+      "n_checks": 13,
+      "n_passed": 13,
+      "verified": true
+    },
+    {
+      "id": "7",
+      "title": "有限时域离散 LQR 的离散 PMP（极小值原理）必要条件与反向 Riccati 递推的精确导出",
+      "note": "以一般 n = 2, m = 1 的符号矩阵 (A, B, Q, R, P_{k+1}) 验证，结论对任意维数同构成立。",
+      "formulas": [
+        {
+          "name": "cost",
+          "kind": "definition",
+          "lhs_latex": "J",
+          "rhs_latex": "\\tfrac{1}{2}x_N^T P_N x_N + \\tfrac{1}{2}\\sum_{k=0}^{N-1}\\left(x_k^T Q x_k + u_k^T R u_k\\right)",
+          "latex": "J = \\tfrac{1}{2}x_N^T P_N x_N + \\tfrac{1}{2}\\sum_{k=0}^{N-1}\\left(x_k^T Q x_k + u_k^T R u_k\\right)",
+          "description": "有限时域二次型代价",
+          "verified": true
+        },
+        {
+          "name": "dynamics",
+          "kind": "definition",
+          "lhs_latex": "x_{k+1}",
+          "rhs_latex": "A x_k + B u_k",
+          "latex": "x_{k+1} = A x_k + B u_k",
+          "description": "线性离散状态方程",
+          "verified": true
+        },
+        {
+          "name": "H_k",
+          "kind": "definition",
+          "lhs_latex": "H_k",
+          "rhs_latex": "\\tfrac{1}{2}\\left(x_k^T Q x_k + u_k^T R u_k\\right) + \\lambda_{k+1}^T\\left(A x_k + B u_k\\right)",
+          "latex": "H_k = \\tfrac{1}{2}\\left(x_k^T Q x_k + u_k^T R u_k\\right) + \\lambda_{k+1}^T\\left(A x_k + B u_k\\right)",
+          "description": "离散哈密顿量",
+          "verified": true
+        },
+        {
+          "name": "costate",
+          "kind": "verified_result",
+          "lhs_latex": "\\lambda_k = \\frac{\\partial H_k}{\\partial x_k}",
+          "rhs_latex": "Q x_k + A^T \\lambda_{k+1}",
+          "latex": "\\lambda_k = \\frac{\\partial H_k}{\\partial x_k} = Q x_k + A^T \\lambda_{k+1}",
+          "description": "离散协态（伴随）方程",
+          "verified": true
+        },
+        {
+          "name": "stationarity",
+          "kind": "verified_result",
+          "lhs_latex": "\\frac{\\partial H_k}{\\partial u_k}",
+          "rhs_latex": "R u_k + B^T \\lambda_{k+1} = 0 \\;\\Longrightarrow\\; u_k = -R^{-1}B^T\\lambda_{k+1}",
+          "latex": "\\frac{\\partial H_k}{\\partial u_k} = R u_k + B^T \\lambda_{k+1} = 0 \\;\\Longrightarrow\\; u_k = -R^{-1}B^T\\lambda_{k+1}",
+          "description": "驻点（极小值）必要条件",
+          "verified": true
+        },
+        {
+          "name": "transversality",
+          "kind": "verified_result",
+          "lhs_latex": "\\lambda_N = \\frac{\\partial}{\\partial x_N}\\left(\\tfrac{1}{2}x_N^T P_N x_N\\right)",
+          "rhs_latex": "P_N x_N",
+          "latex": "\\lambda_N = \\frac{\\partial}{\\partial x_N}\\left(\\tfrac{1}{2}x_N^T P_N x_N\\right) = P_N x_N",
+          "description": "终端横截条件",
+          "verified": true
+        },
+        {
+          "name": "K_k",
+          "kind": "verified_result",
+          "lhs_latex": "K_k",
+          "rhs_latex": "\\left(R + B^T P_{k+1} B\\right)^{-1} B^T P_{k+1} A",
+          "latex": "K_k = \\left(R + B^T P_{k+1} B\\right)^{-1} B^T P_{k+1} A",
+          "description": "有限时域最优反馈增益（u_k = -K_k x_k）",
+          "verified": true
+        },
+        {
+          "name": "Riccati",
+          "kind": "verified_result",
+          "lhs_latex": "P_k",
+          "rhs_latex": "Q + A^T P_{k+1} A - A^T P_{k+1} B\\left(R + B^T P_{k+1} B\\right)^{-1} B^T P_{k+1} A",
+          "latex": "P_k = Q + A^T P_{k+1} A - A^T P_{k+1} B\\left(R + B^T P_{k+1} B\\right)^{-1} B^T P_{k+1} A",
+          "description": "反向离散 Riccati 差分方程（由离散 PMP 精确导出）",
+          "verified": true
+        },
+        {
+          "name": "Riccati_joseph",
+          "kind": "verified_result",
+          "lhs_latex": "P_k",
+          "rhs_latex": "Q + K_k^T R K_k + \\left(A - BK_k\\right)^T P_{k+1}\\left(A - BK_k\\right)",
+          "latex": "P_k = Q + K_k^T R K_k + \\left(A - BK_k\\right)^T P_{k+1}\\left(A - BK_k\\right)",
+          "description": "Joseph（平方完成）等价形式",
+          "verified": true
+        },
+        {
+          "name": "DARE_from_Riccati",
+          "kind": "verified_result",
+          "lhs_latex": "P",
+          "rhs_latex": "Q + A^T P A - A^T P B\\left(R + B^TPB\\right)^{-1}B^TPA",
+          "latex": "P = Q + A^T P A - A^T P B\\left(R + B^TPB\\right)^{-1}B^TPA",
+          "description": "无限时域稳态（P_k = P_{k+1} = P）⇒ 离散代数 Riccati 方程（DARE）；条目 4 为其 n = m = 1 的标量退化",
+          "verified": true
+        }
+      ],
+      "checks": [
+        {
+          "name": "costate_equation",
+          "claim_latex": "\\frac{\\partial H_k}{\\partial x_k} - \\left(Q x_k + A^T\\lambda_{k+1}\\right) = 0",
+          "residual_latex": "\\left[\\begin{matrix}0\\\\0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "stationarity_condition",
+          "claim_latex": "\\frac{\\partial H_k}{\\partial u_k} - \\left(R u_k + B^T\\lambda_{k+1}\\right) = 0",
+          "residual_latex": "\\left[\\begin{matrix}0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "stationarity_solved",
+          "claim_latex": "\\left.u_k\\right|_{\\partial H/\\partial u = 0} + R^{-1}B^T\\lambda_{k+1} = 0",
+          "residual_latex": "\\left[\\begin{matrix}0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "convexity_hessian",
+          "claim_latex": "\\frac{\\partial^2 H_k}{\\partial u_k^2} - R = 0",
+          "residual_latex": "\\left[\\begin{matrix}0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "terminal_transversality",
+          "claim_latex": "\\frac{\\partial}{\\partial x_N}\\left(\\tfrac{1}{2}x_N^TP_Nx_N\\right) - P_Nx_N = 0",
+          "residual_latex": "\\left[\\begin{matrix}0\\\\0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "feedback_gain_from_pmp",
+          "claim_latex": "\\left.u_k\\right|_{\\lambda_{k+1} = P_{k+1}x_{k+1}} + K_k x_k = 0",
+          "residual_latex": "\\left[\\begin{matrix}0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "riccati_recursion_from_pmp",
+          "claim_latex": "\\left.\\frac{\\partial\\lambda_k}{\\partial x_k}\\right|_{\\lambda_{k+1}=P_{k+1}x_{k+1}} - \\left[Q + A^TP_{k+1}A - A^TP_{k+1}B(R+B^TP_{k+1}B)^{-1}B^TP_{k+1}A\\right] = 0",
+          "residual_latex": "\\left[\\begin{matrix}0 & 0\\\\0 & 0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "riccati_linear_costate_consistency",
+          "claim_latex": "\\lambda_k - P_k x_k = 0 \\quad (\\text{线性协态假设自洽})",
+          "residual_latex": "\\left[\\begin{matrix}0\\\\0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "riccati_joseph_equivalence",
+          "claim_latex": "\\left[Q + K_k^TRK_k + A_{\\mathrm{cl}}^TP_{k+1}A_{\\mathrm{cl}}\\right] - P_k = 0",
+          "residual_latex": "\\left[\\begin{matrix}0 & 0\\\\0 & 0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "riccati_symmetry",
+          "claim_latex": "P_k - P_k^T = 0",
+          "residual_latex": "\\left[\\begin{matrix}0 & 0\\\\0 & 0\\end{matrix}\\right]",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "riccati_reduces_to_scalar_DARE",
+          "claim_latex": "\\left.\\left[Q + A^TPA - A^TPB(R+B^TPB)^{-1}B^TPA\\right]\\right|_{n=m=1} - \\left(q + a^2p - \\frac{a^2b^2p^2}{r+b^2p}\\right) = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        },
+        {
+          "name": "gain_reduces_to_scalar_K",
+          "claim_latex": "\\left.K_k\\right|_{n=m=1} - \\frac{abp}{r + b^2p} = 0",
+          "residual_latex": "0",
+          "simplified_to_zero": true,
+          "simplify_method": "pre-simplified",
+          "numeric_spotcheck": true,
+          "verified": true
+        }
+      ],
+      "n_checks": 12,
+      "n_passed": 12,
+      "verified": true
+    }
+  ]
+}
