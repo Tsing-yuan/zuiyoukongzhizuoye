@@ -1,0 +1,126 @@
+\documentclass[a4paper,zihao=5,fontset=none,UTF8]{ctexart}
+\input{fonts}
+\usepackage[a4paper,margin=1.9cm,top=1.6cm,bottom=1.8cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,caption,array,graphicx}
+\captionsetup{font=small,labelsep=quad}
+\renewcommand{\tablename}{表}
+\renewcommand{\figurename}{图}
+\linespread{1.12}
+\setlength{\parskip}{1pt}
+\setlength{\textfloatsep}{8pt plus 2pt}
+\setlength{\floatsep}{6pt plus 2pt}
+\setlength{\intextsep}{6pt plus 2pt}
+\captionsetup{skip=3pt}
+\ctexset{section={format=\zihao{-4}\heiti\raggedright,beforeskip=8pt,afterskip=3pt}}
+\pagestyle{plain}
+\newcommand{\numval}[2]{%
+  \ifcsname value:\detokenize{#1:#2}\endcsname
+    \csname value:\detokenize{#1:#2}\endcsname
+  \else
+    \PackageError{report}{Missing numerical value \detokenize{#1:#2}}{Run tools/numbers.py --write.}%
+  \fi}
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\vu}{\mathrm{m\,s^{-1}}}
+\newcommand{\fig}[3]{%
+  \begin{figure}[!htbp]
+  \centering\includegraphics[width=#2\textwidth]{../figures/#1.pdf}
+  \caption{#3}\label{fig:#1}
+  \end{figure}}
+\input{numbers}
+\begin{document}
+\begin{center}{\zihao{3}\heiti 案例四\quad 方法对照小案例：打靶法、配点法与伪谱法}\\[3pt]{\small SA24010064 张徐吉\quad SA26010030 刘清源}\end{center}
+
+\section{问题表述}
+
+考虑一次定高度减速扰动：顶点高度保持 $y^*=\numval{method_compare/setup/y_star}{.2f}\,\mathrm{m}$，水平速度由 $v_x^*=\numval{method_compare/setup/vx_star}{.1f}\,\vu$ 降为 $\numval{method_compare/setup/vx0}{.1f}\,\vu$，机械能亏 $\Delta E=\numval{method_compare/setup/dE}{.2f}\,\mathrm{J}$（参考能量 $E^*$ 的 $\numval{method_compare/setup/dE_rel}{.1f*100}\%$）。着地角只能在等能量面内调速度，补不回这部分能量（主报告命题 2.2）。本例考察紧接着的那一次支撑相：腿刚度在支撑相内连续调节为 $k(1+u(t))$，要求一步之内把能量和水平速度同时补齐，并使调节量的平方积分最小。
+
+足点取为原点，状态 $z=(x,y,v_x,v_y)^\top$，$r=\sqrt{x^2+y^2}$，动力学与主报告式 (2) 的支撑相相同，只是刚度换成 $k(1+u)$：
+\begin{equation}\label{eq:dyn}
+\dot z=f(z,u)=\begin{bmatrix}v_x& v_y& a\,x& a\,y-g\end{bmatrix}^\top,\qquad a=\frac{k(1+u)(l_0-r)}{m\,r}.
+\end{equation}
+落脚量（足端相对质心的前伸量 $s=l_0\sin\alpha$）取一维约化 LQR（$q=10$、$r=1$，含能量前馈）在该顶点算出的 $s=\numval{method_compare/setup/s}{.5f}\,\mathrm{m}$，也就是主控制器在这里实际给出的落脚点，本例中固定不变。若沿用周期解的 $s^*=\numval{method_compare/setup/s_star}{.5f}\,\mathrm{m}$，同一问题的最优代价是前者的 $\numval{method_compare/s_star_case/J_ratio}{.2f}$ 倍，峰值 $|u|$ 达 $\numval{method_compare/s_star_case/peak}{.2f}$，支撑时间拉长到 $\numval{method_compare/s_star_case/T}{.3f}\,\mathrm{s}$。只调 $u(t)$ 已能满足全部终端条件，所以不把 $s$ 放进决策变量。初态为触地状态 $z(0)=\bigl(-s,\ \eta_0,\ v_{x0},\ -\sqrt{2g(y^*-\eta_0)}\bigr)^\top$，$\eta_0=\sqrt{l_0^2-s^2}$。最优控制问题为
+\begin{equation}\label{eq:ocp}
+\min_{u(\cdot),\,T}\ J=\int_0^T u^2\,\dd t\qquad\text{s.t.}\quad
+\psi(z(T))=\begin{bmatrix} r(T)-l_0\\ E(z(T))/E^*-1\\ v_x(T)-v_x^*\end{bmatrix}=0,\qquad v_y(T)\ge0,
+\end{equation}
+其中 $E(z)=\tfrac12m(v_x^2+v_y^2)+mgy$，离地时刻 $T$ 自由。$r=l_0$ 时弹簧势能为零，$E(T)=E^*$ 与 $v_x(T)=v_x^*$ 使下一顶点正好回到 $(y^*,v_x^*)$。主算例不对 $u$ 加界。事后核验最小刚度系数 $1+u\ge\numval{method_compare/ref/min_stiffness}{.3f}$，支撑相内 $r\le\numval{method_compare/ref/r_max_inner}{.4f}\,\mathrm{m}<l_0$，$v_y(T)=\numval{method_compare/ref/vy_T}{.3f}\,\vu$，这些不等式都不起作用。副算例另加 $|u|\le u_{\max}=\numval{method_compare/setup/u_sat}{.2f}$。数值求解时令 $t=T\tau$，$\tau\in[0,1]$，$T$ 作为决策变量。
+
+\section{必要条件}
+
+取正常情形，哈密顿函数为 $H=u^2+\lambda^\top f(z,u)$。$H$ 对 $u$ 是严格凸的二次函数（$\partial^2H/\partial u^2=2>0$），由 $\partial H/\partial u=0$ 得控制律
+\begin{equation}\label{eq:law}
+u^*=-\tfrac{\phi}{2}\,(\lambda_3x+\lambda_4y),\qquad \phi=\frac{k(l_0-r)}{m\,r}.
+\end{equation}
+加界时逐点极小化 $H$ 即得 $u^*=\mathrm{sat}_{[-u_{\max},u_{\max}]}\bigl(-\tfrac{\phi}{2}(\lambda_3x+\lambda_4y)\bigr)$。协态方程 $\dot\lambda=-\partial H/\partial z$ 写开为
+\begin{equation}\label{eq:costate}
+\dot\lambda_1=-\lambda_3(a+xa_x)-\lambda_4ya_x,\quad
+\dot\lambda_2=-\lambda_3xa_y-\lambda_4(a+ya_y),\quad
+\dot\lambda_3=-\lambda_1,\quad \dot\lambda_4=-\lambda_2,
+\end{equation}
+其中 $a_x=-k(1+u)l_0x/(mr^3)$，$a_y=-k(1+u)l_0y/(mr^3)$。终端条件带乘子 $\nu=(\nu_r,\nu_E,\nu_v)^\top$，横截条件与自由终端时刻条件为
+\begin{equation}\label{eq:trans}
+\lambda(T)=\psi_z^\top\nu=\nu_r\begin{bmatrix}x/r\\y/r\\0\\0\end{bmatrix}+\frac{\nu_E}{E^*}\begin{bmatrix}0\\mg\\mv_x\\mv_y\end{bmatrix}+\nu_v\begin{bmatrix}0\\0\\1\\0\end{bmatrix},\qquad H(T)=0 .
+\end{equation}
+问题自治，$H$ 沿最优轨迹为常数，所以 $H\equiv0$。从这组条件可以直接读出两点。第一，$r=l_0$ 时 $\phi=0$，故 $u^*(0)=u^*(T)=0$：腿力为零的地方调刚度不起作用。第二，离地瞬间腿力为零，$\dot E(T)=0$，$\dot v_x(T)=0$，于是 $H(T)=\nu_r\dot r(T)$；又 $\dot r(T)>0$，得 $\nu_r=0$。参考解给出 $\nu_r=\numval{method_compare/ref/nu/0}{.1e}$。
+
+间接打靶的未知量为 $(\lambda(0),T,\nu)\in\mathbb R^8$，方程为 $\psi=0$、$\lambda(T)-\psi_z^\top\nu=0$ 和 $H(T)=0$，共 8 个。在 $\tau$ 上用 DOP853（相对容差 $\numval{method_compare/setup/ode_rtol}{.0e}$，绝对容差 $\numval{method_compare/setup/ode_atol}{.0e}$）积分状态—协态方程，用 \texttt{scipy.optimize.root}（hybr）求根。初值取 $\numval{method_compare/setup/n_guess}{d}$ 个配点的 LGR 伪谱解：$T$ 和 $\nu$ 直接取 NLP 的解和终端约束乘子，$\lambda(0)$ 沿该解反向积分式~\eqref{eq:costate} 得到。
+
+\section{四种直接法}
+
+四种方法都用 CasADi 符号表达式建 NLP，交给 IPOPT（精确 Hessian，收敛容差 $\numval{method_compare/setup/ipopt_tol}{.0e}$）。初态固定，$T$ 限制在被动支撑时间的 0.5--2 倍之间。初值统一取 $u\equiv0$ 的被动支撑轨迹，$T$ 取被动支撑时间 $\numval{method_compare/setup/T_passive}{.4f}\,\mathrm{s}$。记 $h=1/N$。
+\begin{itemize}\setlength{\itemsep}{0pt}
+\item \textbf{直接多重打靶}：$N$ 段，$u$ 分段常值；每段用 $\numval{method_compare/setup/M_rk4}{d}$ 步定步长 RK4 积分，段间连续性为等式约束；$J=\tfrac{T}{N}\sum_k u_k^2$ 是精确值。
+\item \textbf{梯形配点}：$N+1$ 个节点上的状态与控制为变量，缺陷 $z_{k+1}-z_k-\tfrac{Th}{2}(f_k+f_{k+1})=0$，$J$ 用梯形公式，$u$ 分段线性。
+\item \textbf{Hermite--Simpson 配点}：分离形式，区间中点的状态与控制也是变量；中点约束 $z_{k+\frac12}=\tfrac12(z_k+z_{k+1})+\tfrac{Th}{8}(f_k-f_{k+1})$，Simpson 缺陷 $z_{k+1}=z_k+\tfrac{Th}{6}(f_k+4f_{k+\frac12}+f_{k+1})$；$J$ 用 Simpson 公式，$u$ 分段二次。
+\item \textbf{LGR 伪谱}：在 $[-1,1)$ 上取 $N$ 个 Legendre--Gauss--Radau 点（$P_{N-1}+P_N$ 的根，含 $-1$），再加不配点的终点 $+1$。状态用过这 $N+1$ 个点的 Lagrange 多项式表示，微分矩阵 $D\in\mathbb R^{N\times(N+1)}$，配点条件 $\sum_jD_{ij}z_j=\tfrac T2f(z_i,u_i)$；$J=\tfrac T2\sum_iw_iu_i^2$ 用 Radau 求积；$u$ 是过 $N$ 个配点的 $N-1$ 次多项式。
+\end{itemize}
+打靶与配点取 $N\in\{5,10,20,40,80\}$，伪谱取 $N\in\{6,8,10,14,18,24,32\}$。精度看三项：$J$、$T$ 相对参考解的误差；在 2001 个 $\tau$ 点上的 $\max|u-u_{\rm ref}|$；可实现性，即把各法的控制按自身含义插值（常值、线性、二次、多项式），加到真实动力学~\eqref{eq:dyn} 上用 DOP853 重新积分到 $r=l_0$，看离地时的能量误差 $|E-E^*|/E^*$。计时只含求解调用，热身一次后重复 $\numval{method_compare/setup/reps}{d}$ 次取中位数，机器信息记在 JSON 的 \texttt{machine} 字段（$\numval{method_compare/machine/cpu_count}{d}$ 核服务器）。
+
+\section{结果}
+
+\textbf{参考解。}间接法得 $J_{\rm ref}=\numval{method_compare/ref/J}{.10f}\,\mathrm{s}$，$T_{\rm ref}=\numval{method_compare/ref/T}{.8f}\,\mathrm{s}$（被动支撑 $\numval{method_compare/setup/T_passive}{.4f}\,\mathrm{s}$），打靶方程残差 $\numval{method_compare/ref/resid}{.0e}$。沿轨迹的核验与手写的式~\eqref{eq:costate} 无关：对稠密输出做五点差分得到 $\dot\lambda$，与 CasADi 自动微分算出的 $-\partial H/\partial z$ 相比，相对残差为 $\numval{method_compare/ref/costate_res}{.0e}$；$|H(t)|$ 的最大值为 $\numval{method_compare/ref/H_max}{.0e}$。$J_{\rm ref}$ 与 24 点 LGR 解的相对差为 $\numval{method_compare/ref/J_vs_lgr24}{.0e}$。最优刚度曲线先软后硬（图~\ref{fig:figE1_method_solutions}）：压缩段前半 $u<0$，最小为 $\numval{method_compare/ref/u_min}{.3f}$；在 $\tau\approx\numval{method_compare/ref/tau_switch}{.2f}$ 转正，伸展段达到最大值 $\numval{method_compare/ref/u_max}{.3f}$。记 $E_{\rm tot}$ 为 $E$ 加上按标称刚度计的弹簧势能，则 $\dot E_{\rm tot}=ku(l_0-r)\dot r$，压缩段 $\dot r<0$ 时软化同样做正功。到最大压缩时已注入 $\numval{method_compare/ref/W_at_rmin}{.2f}\,\mathrm{J}$，其余在伸展段补足。
+
+\fig{figE1_method_solutions}{0.92}{（a）各法 $N=10$ 时的最优控制与参考解，空心符号为各法的控制节点。灰色两条用于对照：虚线是只约束能量时的最优解，点线是只在伸展段取常值的刚度调节，两者注入的能量相同。（b）参考解上刚度调节做的净功 $W(t)$ 与腿压缩量。}
+
+\textbf{与常值伸展段调节的比较。}只要求补回同样的 $\Delta E$ 时，只在伸展段取常值的调节需 $w=\numval{method_compare/s07cmp/w}{.3f}$，代价是最优连续刚度曲线的 $\numval{method_compare/s07cmp/ratio_J}{.2f}$ 倍，峰值是 $\numval{method_compare/s07cmp/ratio_peak}{.2f}$ 倍。
+
+\begin{table}[!htbp]
+\centering
+\caption{主算例的规模、速度与精度（误差相对间接法参考解）}\label{tab:main}
+\small
+\begin{tabular}{@{}lrrrrrccc@{}}
+\toprule
+方法 & $N$ & 变量 & 约束 & 迭代 & 时间/ms & $J$ 相对误差 & $\max|u-u_{\rm ref}|$ & 终端能量误差\\
+\midrule
+多重打靶 & 10 & \numval{method_compare/tab/main_ms10/nvar}{d} & \numval{method_compare/tab/main_ms10/ncon}{d} & \numval{method_compare/tab/main_ms10/iters}{d} & \numval{method_compare/tab/main_ms10/time_ms}{.1f} & $\numval{method_compare/tab/main_ms10/J_err}{.1e}$ & $\numval{method_compare/tab/main_ms10/u_err}{.1e}$ & $\numval{method_compare/tab/main_ms10/dE}{.1e}$\\
+多重打靶 & 40 & \numval{method_compare/tab/main_ms40/nvar}{d} & \numval{method_compare/tab/main_ms40/ncon}{d} & \numval{method_compare/tab/main_ms40/iters}{d} & \numval{method_compare/tab/main_ms40/time_ms}{.1f} & $\numval{method_compare/tab/main_ms40/J_err}{.1e}$ & $\numval{method_compare/tab/main_ms40/u_err}{.1e}$ & $\numval{method_compare/tab/main_ms40/dE}{.1e}$\\
+梯形配点 & 10 & \numval{method_compare/tab/main_trap10/nvar}{d} & \numval{method_compare/tab/main_trap10/ncon}{d} & \numval{method_compare/tab/main_trap10/iters}{d} & \numval{method_compare/tab/main_trap10/time_ms}{.1f} & $\numval{method_compare/tab/main_trap10/J_err}{.1e}$ & $\numval{method_compare/tab/main_trap10/u_err}{.1e}$ & $\numval{method_compare/tab/main_trap10/dE}{.1e}$\\
+梯形配点 & 40 & \numval{method_compare/tab/main_trap40/nvar}{d} & \numval{method_compare/tab/main_trap40/ncon}{d} & \numval{method_compare/tab/main_trap40/iters}{d} & \numval{method_compare/tab/main_trap40/time_ms}{.1f} & $\numval{method_compare/tab/main_trap40/J_err}{.1e}$ & $\numval{method_compare/tab/main_trap40/u_err}{.1e}$ & $\numval{method_compare/tab/main_trap40/dE}{.1e}$\\
+Hermite--Simpson & 10 & \numval{method_compare/tab/main_hs10/nvar}{d} & \numval{method_compare/tab/main_hs10/ncon}{d} & \numval{method_compare/tab/main_hs10/iters}{d} & \numval{method_compare/tab/main_hs10/time_ms}{.1f} & $\numval{method_compare/tab/main_hs10/J_err}{.1e}$ & $\numval{method_compare/tab/main_hs10/u_err}{.1e}$ & $\numval{method_compare/tab/main_hs10/dE}{.1e}$\\
+Hermite--Simpson & 40 & \numval{method_compare/tab/main_hs40/nvar}{d} & \numval{method_compare/tab/main_hs40/ncon}{d} & \numval{method_compare/tab/main_hs40/iters}{d} & \numval{method_compare/tab/main_hs40/time_ms}{.1f} & $\numval{method_compare/tab/main_hs40/J_err}{.1e}$ & $\numval{method_compare/tab/main_hs40/u_err}{.1e}$ & $\numval{method_compare/tab/main_hs40/dE}{.1e}$\\
+LGR 伪谱 & 10 & \numval{method_compare/tab/main_lgr10/nvar}{d} & \numval{method_compare/tab/main_lgr10/ncon}{d} & \numval{method_compare/tab/main_lgr10/iters}{d} & \numval{method_compare/tab/main_lgr10/time_ms}{.1f} & $\numval{method_compare/tab/main_lgr10/J_err}{.1e}$ & $\numval{method_compare/tab/main_lgr10/u_err}{.1e}$ & $\numval{method_compare/tab/main_lgr10/dE}{.1e}$\\
+LGR 伪谱 & 18 & \numval{method_compare/tab/main_lgr18/nvar}{d} & \numval{method_compare/tab/main_lgr18/ncon}{d} & \numval{method_compare/tab/main_lgr18/iters}{d} & \numval{method_compare/tab/main_lgr18/time_ms}{.1f} & $\numval{method_compare/tab/main_lgr18/J_err}{.1e}$ & $\numval{method_compare/tab/main_lgr18/u_err}{.1e}$ & $\numval{method_compare/tab/main_lgr18/dE}{.1e}$\\
+间接打靶 & -- & 8 & 8 & -- & \numval{method_compare/ref/time_ms}{.1f} & \multicolumn{3}{c}{作参考解（函数求值 \numval{method_compare/ref/nfev}{d} 次）}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{收敛阶。}图~\ref{fig:figE2_convergence} 中，用 $N=20,40,80$ 三点拟合 $J$ 误差的斜率：多重打靶 $\numval{method_compare/order/ms}{.2f}$，梯形 $\numval{method_compare/order/trap}{.2f}$，Hermite--Simpson $\numval{method_compare/order/hs}{.2f}$，与 2、2、4 阶相符。多重打靶内部用 RK4 积分，$J$ 却只有 2 阶：分段常值控制与光滑最优控制差 $O(h)$，而 $J$ 在最优点附近是二次的，误差为 $O(h^2)$。同一原因使它的控制误差只有 $\numval{method_compare/order_u/ms}{.2f}$ 阶。它的重新积分误差却按 $\numval{method_compare/order_dE/ms}{.2f}$ 阶下降，因为它的动力学是按 RK4 精确积分的，给出的控制本身可以直接执行。梯形法的可实现性误差只有 $\numval{method_compare/order_dE/trap}{.2f}$ 阶，因为配点只在节点上满足动力学。LGR 伪谱是谱收敛：$J$ 误差从 $N=6$ 的 $\numval{method_compare/main/lgr/J_err/0}{.1e}$ 降到 $N=10$ 的 $\numval{method_compare/main/lgr/J_err/2}{.1e}$，$N=\numval{method_compare/lgr_first_below_1e-10}{d}$ 时已低于 $10^{-10}$，再往后停在积分容差的水平。
+
+\fig{figE2_convergence}{0.95}{误差随离散度的变化（多重打靶与配点的 $N$ 为区间数，伪谱为配点数）。虚线与点划线为参考斜率。}
+
+\textbf{速度。}所有直接法从被动轨迹出发都在 $\numval{method_compare/tab/main_hs10/iters}{d}$ 次 IPOPT 迭代内收敛，时间大致随 NLP 规模增长。多重打靶每段要展开 $\numval{method_compare/setup/M_rk4}{d}$ 步 RK4，同样 $N$ 下最慢。按精度—时间看（图~\ref{fig:figE3_pareto}），LGR 用 $\numval{method_compare/tab/main_lgr10/time_ms}{.1f}\,\mathrm{ms}$ 就把 $J$ 误差压到 $\numval{method_compare/tab/main_lgr10/J_err}{.0e}$；Hermite--Simpson 在 $N=40$ 时 $\numval{method_compare/tab/main_hs40/time_ms}{.1f}\,\mathrm{ms}$、误差 $\numval{method_compare/tab/main_hs40/J_err}{.0e}$；梯形和多重打靶到 $N=80$ 时 $J$ 误差仍分别有 $\numval{method_compare/main/trap/J_err/4}{.0e}$ 和 $\numval{method_compare/main/ms/J_err/4}{.0e}$。间接法一次求解 $\numval{method_compare/ref/time_ms}{.0f}\,\mathrm{ms}$，主要花在 Python 层的 DOP853 积分上，和 C 实现的 IPOPT 计时不能直接比。
+
+\fig{figE3_pareto}{0.7}{精度对求解时间。各曲线上的点从左到右为 $N$ 递增；竖点线为间接法一次求解的时间。}
+
+\textbf{对初值的敏感性。}好初值下间接法 $\numval{method_compare/ref/nfev}{d}$ 次函数求值即收敛。把协态与乘子各分量按相对幅度 $\delta$ 随机扰动（$T$ 同时扰动 $0.1\delta$），每档 $\numval{method_compare/sens/trials}{d}$ 次：$\delta=\numval{method_compare/sens/levels/0}{g},\numval{method_compare/sens/levels/1}{g},\numval{method_compare/sens/levels/2}{g}$ 时分别成功 $\numval{method_compare/sens/success/0}{d}$、$\numval{method_compare/sens/success/1}{d}$、$\numval{method_compare/sens/success/2}{d}$ 次，$\delta=\numval{method_compare/sens/levels/3}{g}$ 时 $\numval{method_compare/sens/success/3}{d}$ 次；从零协态出发也能收敛；饱和算例在 $\delta=\numval{method_compare/sens/levels/3}{g}$ 时成功 $\numval{method_compare/sat/sens/success/3}{d}$ 次。本例对初值不算敏感，主要原因应是时域短：支撑相只有约半个弹簧周期，状态—协态方程来不及把初值误差放大。本例没有涉及时域更长或约束更多的情形，那时间接法对初值可能敏感得多。
+
+\textbf{控制饱和后。}加界 $|u|\le\numval{method_compare/setup/u_sat}{.2f}$ 后，最优解两侧都碰界，饱和时间占 $\numval{method_compare/sat/ref/sat_frac}{.0f*100}\%$，代价升到无界时的 $\numval{method_compare/sat/ref/J_ratio}{.3f}$ 倍（图~\ref{fig:figE4_saturation}）。间接法照样收敛，$|H(t)|\le\numval{method_compare/sat/ref/H_max}{.0e}$。控制在进出饱和处出现折点，各法的收敛阶都掉下来：$J$ 误差的斜率多重打靶 $\numval{method_compare/sat_order/ms}{.2f}$、梯形 $\numval{method_compare/sat_order/trap}{.2f}$、Hermite--Simpson $\numval{method_compare/sat_order/hs}{.2f}$、LGR $\numval{method_compare/sat_order/lgr}{.2f}$；伪谱由谱收敛变为代数收敛，控制误差都只剩约 1 阶。LGR 的控制多项式在饱和段上振荡，$N=32$ 时节点间越界 $\numval{method_compare/sat_lgr_overshoot}{.3f}$。梯形法在 $N=5$ 与 $N=10$ 时 IPOPT 判为不可行：粗网格的离散动力学在界内够不到终端集。IPOPT 迭代次数平均增加到无界时的 $\numval{method_compare/sat_iters_ratio/trap}{.1f}$ 倍（梯形）和 $\numval{method_compare/sat_iters_ratio/lgr}{.1f}$ 倍（LGR）。
+
+\fig{figE4_saturation}{0.92}{饱和算例。（a）加界后的最优控制与 $N=20$（伪谱 $N=18$）的直接法解；（b）$J$ 误差随离散度的变化，实线为饱和算例，点线为无界算例；IPOPT 判为不可行的点未画出。}
+
+\section{讨论与局限}
+
+光滑算例里各法的精度阶与理论一致，伪谱在相同求解时间下精度最高；多重打靶的 $J$ 精度受分段常值控制限制，但它的解最容易直接执行。控制一旦饱和，高阶方法的优势就随折点消失；要恢复，需要把切换时刻也作为变量，或在折点附近加密网格，本例没有做。间接法精度最高，还能直接验证必要条件，但需要先推出协态方程与横截条件，而且只有在饱和结构简单时才好处理。局限有三：只有一个问题实例，落脚量固定；摩擦锥和 $r\le l_0$ 没有作为路径约束，只做了事后核验；计时与实现语言和机器有关，只能作同一台机器上的相对比较。
+
+\end{document}
