@@ -1,0 +1,60 @@
+% fonts.tex —— 跨平台字体配置（main.tex、derivation_sheet.tex、error_diag.tex、ai_table_standalone.tex 共用）
+% 风格与课程模板一致：宋体正文、黑体标题、楷体署名、仿宋代码注释、Times 类西文（数学字体在 preamble.tex 中设置）。
+% 自动选择下面三套之一；也可在 \input{fonts} 之前写 \def\RepFontset{system|macword|portable} 强制指定：
+%   system   —— 按字体名调用系统已安装的中易宋体/黑体/楷体/仿宋 + Times New Roman（Windows 自带；装了这些字体的任何系统）
+%   macword  —— macOS 上 Microsoft Word 自带、但未注册为系统字体的同名中文字体（按路径加载）+ 系统 Times New Roman（v1 原设置）
+%   portable —— TeX 发行版自带的 Fandol 中文字体 + TeX Gyre Termes（任何平台都能编译，不依赖系统字体）
+% 等宽字体单独按可用性选择：Consolas → Menlo → Latin Modern Mono。编译日志中搜索 "[fonts]" 可看到实际选择。
+% 注：Windows 上的 tectonic 只能按字体名、不能按 C:/Windows/Fonts 路径加载字体，所以 system 一套必须用字体名。
+\makeatletter
+\ifdefined\RepFontset\else
+  \def\RepFontset{portable}
+  \IfFileExists{/Applications/Microsoft Word.app/Contents/Resources/DFonts/SimSun.ttf}{\def\RepFontset{macword}}{}
+  \IfFontExistsTF{SimSun}{\IfFontExistsTF{SimHei}{\IfFontExistsTF{KaiTi}{\IfFontExistsTF{FangSong}{%
+    \IfFontExistsTF{Times New Roman}{\def\RepFontset{system}}{}}{}}{}}{}}{}
+\fi
+\def\rep@system{system}
+\def\rep@windows{windows}
+\def\rep@macword{macword}
+\ifx\RepFontset\rep@windows \def\RepFontset{system}\fi
+\ifx\RepFontset\rep@system
+  \setCJKmainfont[BoldFont=SimHei,ItalicFont=KaiTi]{SimSun}
+  \setCJKsansfont{SimHei}
+  \setCJKmonofont{FangSong}
+  \setCJKfamilyfont{zhsong}[AutoFakeBold=2.2]{SimSun}
+  \setCJKfamilyfont{zhhei}[BoldFont=SimHei,ItalicFont=SimHei]{SimHei}
+  \setCJKfamilyfont{zhkai}{KaiTi}
+  \setCJKfamilyfont{zhfs}{FangSong}
+  \setmainfont{Times New Roman}
+\else\ifx\RepFontset\rep@macword
+  \def\FontDir{/Applications/Microsoft Word.app/Contents/Resources/DFonts/}
+  \setCJKmainfont[Path=\FontDir,BoldFont=SimHei.ttf,ItalicFont=Kaiti.ttf]{SimSun.ttf}
+  \setCJKsansfont[Path=\FontDir]{SimHei.ttf}
+  \setCJKmonofont[Path=\FontDir]{Fangsong.ttf}
+  \setCJKfamilyfont{zhsong}[Path=\FontDir,AutoFakeBold=2.2]{SimSun.ttf}
+  \setCJKfamilyfont{zhhei}[Path=\FontDir,BoldFont=SimHei.ttf,ItalicFont=SimHei.ttf]{SimHei.ttf}
+  \setCJKfamilyfont{zhkai}[Path=\FontDir]{Kaiti.ttf}
+  \setCJKfamilyfont{zhfs}[Path=\FontDir]{Fangsong.ttf}
+  \setmainfont{Times New Roman}[Path=/System/Library/Fonts/Supplemental/,
+    BoldFont={Times New Roman Bold.ttf},ItalicFont={Times New Roman Italic.ttf},
+    BoldItalicFont={Times New Roman Bold Italic.ttf},Extension=.ttf]
+\else
+  \def\RepFontset{portable}
+  \setCJKmainfont[BoldFont=FandolHei-Regular.otf,ItalicFont=FandolKai-Regular.otf]{FandolSong-Regular.otf}
+  \setCJKsansfont{FandolHei-Regular.otf}
+  \setCJKmonofont{FandolFang-Regular.otf}
+  \setCJKfamilyfont{zhsong}[AutoFakeBold=2.2]{FandolSong-Regular.otf}
+  \setCJKfamilyfont{zhhei}[BoldFont=FandolHei-Bold.otf,ItalicFont=FandolHei-Regular.otf]{FandolHei-Regular.otf}
+  \setCJKfamilyfont{zhkai}{FandolKai-Regular.otf}
+  \setCJKfamilyfont{zhfs}{FandolFang-Regular.otf}
+  \setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,
+    ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
+\fi\fi
+\IfFontExistsTF{Consolas}{\setmonofont{Consolas}[Scale=0.86]}{%
+  \IfFontExistsTF{Menlo}{\setmonofont{Menlo}[Scale=0.86]}{\setmonofont{lmmono10-regular.otf}[Scale=0.95]}}
+\typeout{[fonts] using font set: \RepFontset}
+\def\songti{\CJKfamily{zhsong}}
+\def\heiti{\CJKfamily{zhhei}}
+\def\kaishu{\CJKfamily{zhkai}}
+\def\fangsong{\CJKfamily{zhfs}}
+\makeatother

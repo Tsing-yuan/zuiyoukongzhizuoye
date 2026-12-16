@@ -1,0 +1,51 @@
+% ======================================================================
+\section{MuJoCo 高保真仿真}
+\label{sec:hifi}
+% ======================================================================
+
+前面各节的分析都建立在平面 SLIP 上：腿没有质量，触地没有冲击，足端也不会滑动。为了检验这些结论在更接近实物的模型上是否成立，我们把 SLIP 上设计的落脚律原样放到 MuJoCo~\cite{todorov2012mujoco} 的平面单腿跳跃机上运行。
+
+\subsection{模型与控制器}
+
+总质量、腿原长、腿刚度和摩擦系数都取表~\ref{tab:params} 的数值。与 SLIP 不同的是，腿和足有质量（整条腿 $\numval{mujoco/params/m_leg_total}{.2f}\,\mathrm{kg}$，其中足 $\numval{mujoco/params/m_foot}{.2f}\,\mathrm{kg}$），每次触地都有冲击；接触是柔顺的（时间常数 $\numval{mujoco/params/solref}{.0f*1000}\,\mathrm{ms}$），摩擦按同一个 $\mu$ 的椭圆库仑锥处理，足端可以滑动。仿真步长为 $\numval{mujoco/params/timestep}{.1f*1000}\,\mathrm{ms}$。
+
+每个顶点处，着地角取当前能量面上的周期着地角，再加上速度偏差反馈 $\alpha_k = \alpha^{*}(E_k) - K\,\delta v_k$，增益 $K$ 就是第~\ref{sec:L1}~节一维约化 DARE（$q=10$、$r=1$）的结果，不重新调参。腾空相用髋关节 PD 控制（$k_p=\numval{mujoco/params/kp_hip}{.0f}$、$k_d=\numval{mujoco/params/kd_hip}{.1f}$，国际单位）把腿摆到目标着地角，支撑相髋关节不出力。触地冲击损失的能量用一条简单的规则补回，这里没有用第~\ref{sec:terrain}~节的刚度调制控制律：在最大压缩量 $c$ 处，把伸展段刚度设为 $k_{\mathrm{ext}}=k+2\,\Delta E/c^2$，并限制在 $[\numval{mujoco/params/k_clip/0}{.1f}k,\ \numval{mujoco/params/k_clip/1}{.1f}k]$ 内，其中 $\Delta E$ 是相对初始机械能的实测缺口。这样多储存的弹性能 $\tfrac12(k_{\mathrm{ext}}-k)c^2$ 正好等于缺口。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figM1_mujoco_strip.pdf}
+\caption{MuJoCo 单腿跳跃机受前向冲击后的恢复过程，标注的时刻相对冲击时刻}
+\label{fig:mjstrip}
+\end{figure}
+
+\subsection{结果}
+
+\textbf{冲击恢复。}在第 $\numval{mujoco/push/push_at}{d}$ 个顶点施加 $+\numval{mujoco/push/push_dv}{.1f}\,\mathrm{m/s}$ 的水平冲击（图~\ref{fig:mjstrip}）。跳跃机几步内恢复，在仿真的 $\numval{mujoco/push/n_strides}{d}$ 步内一直保持跳跃。稳态顶点速度为 $\numval{mujoco/push/v_ss}{.3f}\,\mathrm{m/s}$，比参考值低 $\numval{mujoco/push/v_err_pct}{.1f}\%$，这个偏差在冲击之前就已经存在（图~\ref{fig:mjseries}(a)）。从触地到最大压缩，足端前移 $\numval{mujoco/push/slip_td_mm}{.1f}\,\mathrm{mm}$，离地前又移动 $\numval{mujoco/push/slip_lo_mm}{.1f}\,\mathrm{mm}$，偏差看上去像是打滑造成的。我们在同一冲击工况下每次只改一处物理设定（图~\ref{fig:mjseries}(c)）：摩擦系数加到 $\numval{mujoco/ablation/mu5/mu}{.0f}$ 后，足端触地后的位移降到 $\numval{mujoco/ablation/mu5/foot_td_mm}{.1f}\,\mathrm{mm}$（剩下的来自球形足的滚动和柔顺接触），稳态偏差只降到低 $\numval{mujoco/ablation/mu5/dv_pct}{.1f*-1}\%$；接触刚度提高到 4 倍，偏差为低 $\numval{mujoco/ablation/stiff/dv_pct}{.1f*-1}\%$。偏差主要随 SLIP 忽略的腿质量变化：腿与足为 $\numval{mujoco/ablation/leg0.3/m_leg}{.0f*1000}\,\mathrm{g}$、$\numval{mujoco/ablation/leg0.1/m_leg}{.0f*1000}\,\mathrm{g}$、$\numval{mujoco/ablation/leg0.03/m_leg}{.1f*1000}\,\mathrm{g}$ 时，分别比参考值低 $\numval{mujoco/ablation/leg0.3/dv_pct}{.1f*-1}\%$、$\numval{mujoco/ablation/leg0.1/dv_pct}{.1f*-1}\%$ 和 $\numval{mujoco/ablation/leg0.03/dv_pct}{.1f*-1}\%$。腿越轻，每次触地的冲击损失越小，偏差也越小。这些失配合起来，相当于返回映射上一个近似恒定的扰动，只靠静态反馈消不掉。
+
+\textbf{积分作用。}为消除这一偏差，在一维约化模型上增加顶点速度误差的离散积分器 $z_{k+1}=z_k+\delta v_k$，对增广系统 $\bigl(\begin{smallmatrix}a_P&0\\1&1\end{smallmatrix}\bigr)$、$\bigl(\begin{smallmatrix}b_P\\0\end{smallmatrix}\bigr)$ 取权重 $\operatorname{diag}(q,q/10)$ 和同一个 $r$ 求解 DARE，得到的积分极点位于 $\numval{mujoco/lqi/pole_int}{.2f}$。其余设定不变时，仿真结束时的速度偏差由 $\numval{mujoco/push/v_err_pct}{.1f}\%$ 降到 $\numval{mujoco/lqi/v_err_pct}{.2f}\%$，并且还在继续减小（图~\ref{fig:mjseries}(a)）；冲击后的最低速度为 $\numval{mujoco/lqi/v_min_after_push}{.3f}\,\mathrm{m/s}$，与 LQR 的 $\numval{mujoco/lqi/v_min_after_push_lqr}{.3f}\,\mathrm{m/s}$ 相近。
+
+\textbf{能量注入。}不调伸展段刚度时，顶点高度由 $\numval{mujoco/noinj/y0}{.2f}\,\mathrm{m}$ 逐步降到 $\numval{mujoco/noinj/y_end}{.3f}\,\mathrm{m}$，第 $\numval{mujoco/noinj/n_before_fall}{d}$ 步后跌倒（$t=\numval{mujoco/noinj/t_fall}{.2f}\,\mathrm{s}$，图~\ref{fig:mjseries}(b)）；加上能量注入后，顶点高度基本不变。这和命题~\ref{prop:energy} 的能量方向不可控是一致的：MuJoCo 中每次触地都耗散能量，只调着地角补不回来。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figM2_mujoco_series.pdf}
+\caption{MuJoCo 结果。(a) 第 $\numval{mujoco/push/push_at}{d}$ 个顶点施加 $+\numval{mujoco/push/push_dv}{.1f}\,\mathrm{m/s}$ 冲击后的顶点速度，LQR 与 LQI 对照；(b) 有、无能量注入时的顶点高度，无注入时跌倒（叉号）；(c) 每次只改一处物理设定时的稳态速度偏差：腿与足质量（折线）、摩擦系数、接触刚度}
+\label{fig:mjseries}
+\end{figure}
+
+表~\ref{tab:mujoco} 汇总了 SLIP 上的结论在 MuJoCo 中的表现。
+
+\begin{table}[htbp]
+\centering
+\caption{MuJoCo 中检验的 SLIP 结论}
+\label{tab:mujoco}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}XXp{0.17\textwidth}@{}}
+\toprule
+\textbf{SLIP 上的结论} & \textbf{MuJoCo 读数} & \textbf{是否成立}\\
+\midrule
+落脚点 LQR 能从冲击中恢复（第~\ref{sec:L1}~节） & 能恢复；稳态速度 $\numval{mujoco/push/v_ss}{.3f}\,\mathrm{m/s}$（低 $\numval{mujoco/push/v_err_pct}{.1f}\%$），主要来自腿质量；LQI 下偏差降到 $\numval{mujoco/lqi/v_err_pct}{.2f}\%$ & 成立，偏差由 LQI 消除\\
+能量方向对着地角不可控（命题~\ref{prop:energy}） & 无能量注入时 $\numval{mujoco/noinj/n_before_fall}{d}$ 步后跌倒；有注入时高度稳定 & 一致\\
+\bottomrule
+\end{tabularx}
+\end{table}
