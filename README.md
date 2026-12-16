@@ -53,7 +53,7 @@ This repository holds the joint version submitted by both authors (equal contrib
 | Chinese report | [`report/main.tex`](report/main.tex) | Two-author report with a task map, the cross-check and a MuJoCo chapter. |
 | English paper | [`paper/`](paper) | arXiv-style article; replaces the earlier `report/main_en.tex`. |
 | Submitted materials | [`submission/`](submission) | The PDFs handed in with the homework. |
-| Project page | [xujizhang.github.io/view](https://xujizhang.github.io/view/) | Interactive demos and videos (access code required); the same page is also built into [`docs/`](docs). |
+| Project page | [xujizhang.github.io/view](https://xujizhang.github.io/view/) | Interactive demos and videos; the same page is also in [`docs/`](docs). |
 
 `python run_all.py` reproduces every number, figure and test; install [`requirements-extra.txt`](requirements-extra.txt) for the MuJoCo and CasADi parts. The version before the merge is kept at the tag [`liu-2026-12-16`](https://github.com/Tsing-yuan/zuiyoukongzhizuoye/tree/liu-2026-12-16).
 
@@ -482,7 +482,7 @@ zuiyoukongzhizuoye/
 ├── report/                      # Chinese report (main.tex), method comparison (e), contributions, handwritten pages
 ├── paper/                       # English paper (arXiv-style article)
 ├── submission/                  # PDFs handed in with the homework
-├── docs/                        # Project page (GitHub Pages, access code required)
+├── docs/                        # Project page (same page as xujizhang.github.io/view)
 ├── ai_logs/                     # Archived auxiliary-tool query logs and independent 7-error technical audit
 ├── run_all.py                   # Runs every step in order
 ├── requirements.txt             # Pinned Python 3.12 environment
