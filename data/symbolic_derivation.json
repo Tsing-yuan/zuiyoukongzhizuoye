@@ -2,9 +2,9 @@
   "meta": {
     "project": "最优控制大作业 · 案例 4：四足机器人单腿落脚点规划（SLIP + 离散 LQR）",
     "artifact": "核心理论公式的 SymPy 符号推导与验证",
-    "generated_at": "2026-12-15 21:52:36 +0800",
+    "generated_at": "2026-12-15 23:43:23 +0800",
     "sympy_version": "1.14.0",
-    "python_version": "3.12.7",
+    "python_version": "3.12.13",
     "n_sections": 7,
     "n_checks": 93,
     "n_passed": 93,
