@@ -12,7 +12,7 @@ University of Science and Technology of China (USTC)
   <a href="https://www.python.org/downloads/release/python-3120/"><img alt="Python 3.12" src="https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white"></a>
   <a href="tests/"><img alt="Tests 66/66 passing" src="https://img.shields.io/badge/tests-66%2F66%20passing-2EA043?style=flat-square&logo=pytest&logoColor=white"></a>
   <a href="data/symbolic_derivation_report.txt"><img alt="SymPy 93/93 verified" src="https://img.shields.io/badge/SymPy-93%2F93%20verified-3B5526?style=flat-square&logo=sympy&logoColor=white"></a>
-  <a href="submission/%E9%99%84%E5%8A%A02_%E8%8B%B1%E6%96%87%E8%AE%BA%E6%96%87.pdf"><img alt="Paper PDF" src="https://img.shields.io/badge/Paper-PDF%20%C2%B7%2033%20pages-B31B1B?style=flat-square&logo=adobeacrobatreader&logoColor=white"></a>
+  <a href="submission/%E9%99%84%E5%8A%A02_%E8%8B%B1%E6%96%87%E8%AE%BA%E6%96%87.pdf"><img alt="Paper PDF" src="https://img.shields.io/badge/Paper-PDF%20%C2%B7%2038%20pages-B31B1B?style=flat-square&logo=adobeacrobatreader&logoColor=white"></a>
   <a href="#license"><img alt="License MIT" src="https://img.shields.io/badge/License-MIT-F7DF1E?style=flat-square"></a>
 </p>
 
@@ -37,7 +37,7 @@ University of Science and Technology of China (USTC)
 <br/>
 
 > [!IMPORTANT]
-> **TL;DR.** The lossless SLIP's own energy conservation makes the textbook 2-D footstep LQR **impossible**: there is an uncontrollable unit-circle mode, and a general-purpose DARE solver may **silently** return a wrong answer with residual `1.005` (on Linux SciPy raises an error instead). We characterize this obstruction exactly, reduce the problem along the iso-energy manifold, and build two controllers on top of the reduction. **ADFC-MPC** uses the full saltation gradient to remove a lift-off slip that static constraints cannot see. **Extension-phase stiffness modulation** adds a work-producing input that moves the robot *across* energy manifolds. Every number below is checked three ways: analytical derivation, **93/93 SymPy checks**, and **46/46 unit tests**.
+> **TL;DR.** The lossless SLIP's own energy conservation makes the textbook 2-D footstep LQR **impossible**: there is an uncontrollable unit-circle mode, and a general-purpose DARE solver may **silently** return a wrong answer with residual `1.005` (on Linux SciPy raises an error instead). We characterize this obstruction exactly, reduce the problem along the iso-energy manifold, and build two controllers on top of the reduction. **ADFC-MPC** uses the full saltation gradient to remove a lift-off slip that static constraints cannot see. **Extension-phase stiffness modulation** adds a work-producing input that moves the robot *across* energy manifolds. Every number below is checked three ways: analytical derivation, **93/93 SymPy checks**, and **66/66 unit tests**.
 
 ---
 

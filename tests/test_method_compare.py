@@ -5,6 +5,7 @@ sys.path.insert(0, str(CODE))
 sys.path.insert(0, str(CODE / "extra"))
 import numpy as np
 import pytest
+pytest.importorskip("casadi")
 import method_compare as mc
 
 
