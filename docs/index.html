@@ -43,9 +43,24 @@ a:hover { text-decoration: underline; }
 .authors { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px 36px; font-size: 19px; margin: 0; }
 .authors span small { color: var(--ink-3); font-size: 14px; margin-left: 6px; font-family: ui-monospace, Menlo, Consolas, monospace; }
 .affil { color: var(--ink-3); font-size: 14.5px; margin: 6px 0 22px; }
-.pills { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
-.pills a { border: 1px solid var(--line); border-radius: 999px; padding: 5px 16px; color: var(--ink); font-size: 14.5px; background: #fff; }
-.pills a:hover { border-color: var(--accent); color: var(--accent); text-decoration: none; }
+.deliv { max-width: 900px; margin: 0 auto 16px; display: grid; gap: 8px; }
+.drow { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 7px; }
+.dlab { font-size: 13px; color: var(--ink-3); margin-right: 3px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 8px;
+  padding: 4px 10px 4px 5px; font-size: 14px; color: var(--ink); background: #fff; line-height: 1.5; }
+.chip b { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 5px;
+  border-radius: 6px; background: #eaf1fb; color: var(--accent); font-size: 12px; font-weight: 700; }
+.chip:hover { border-color: var(--accent); color: var(--accent); text-decoration: none; }
+.chip svg { width: 14px; height: 14px; fill: currentColor; flex: none; }
+.chip.off { color: var(--ink-3); border-style: dashed; }
+.chip.off b { background: var(--bg-soft); color: var(--ink-3); }
+.chip i { font-style: normal; font-size: 12px; color: var(--ink-3); }
+.cite pre { background: var(--bg-soft); border-radius: var(--radius); padding: 16px 18px; overflow-x: auto;
+  font-size: 13px; line-height: 1.55; margin: 0; }
+.pills { display: flex; justify-content: center; flex-wrap: wrap; row-gap: 4px; font-size: 14px; }
+.pills a { color: var(--ink-2); padding: 1px 11px; border-left: 1px solid var(--line); }
+.pills a:first-child { border-left: 0; }
+.pills a:hover { color: var(--accent); text-decoration: none; }
 
 section.block { padding-block: 34px 10px; }
 section.block h2 { font-size: 25px; margin: 0 0 6px; letter-spacing: .02em; }
@@ -109,10 +124,11 @@ footer { color: var(--ink-3); font-size: 13px; text-align: center; padding: 40px
   <p class="sub">SLIP 周期轨道线性化 · 离散 LQR · 非对称动态摩擦锥 MPC · 主动刚度调制</p>
   <p class="authors"><span>张徐吉<small>SA24010064</small></span><span>刘清源<small>SA26010030</small></span></p>
   <p class="affil">中国科学技术大学 ·《最优控制》课程项目 · 2026</p>
+  <div class="deliv"><div class="drow"><span class="dlab">提交材料</span><span class="chip off" title="手写推导页照片换入后更新"><b>1</b>报告正文<i>待更新</i></span><span class="chip off" title="手写推导页照片换入后更新"><b>1</b>手写推导页<i>待更新</i></span><a class="chip" href="https://github.com/Tsing-yuan/zuiyoukongzhizuoye" title="GitHub 仓库"><b>2</b>可运行代码<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a><a class="chip" href="https://xujizhang.github.io/view/files/ai_log.pdf" title="3_AI对话日志与提示词记录"><b>3</b>AI 对话日志与提示词</a><a class="chip" href="https://xujizhang.github.io/view/files/ai_check.pdf" title="4_AI输出—人工校验—修正结果对照表"><b>4</b>AI 输出与人工校验对照</a><a class="chip" href="https://xujizhang.github.io/view/files/error_diagnosis.pdf" title="5_错误诊断报告"><b>5</b>错误诊断报告</a><a class="chip" href="https://xujizhang.github.io/view/files/figures_tables.pdf" title="6_结果图表"><b>6</b>结果图表</a><a class="chip" href="https://xujizhang.github.io/view/files/contributions.pdf" title="7_各人贡献"><b>7</b>各人贡献</a></div><div class="drow"><span class="dlab">附加</span><a class="chip" href="https://xujizhang.github.io/view/files/method_compare.pdf" title="附加1_方法对照小案例"><b>附1</b>方法对照小案例</a><a class="chip" href="https://xujizhang.github.io/view/files/paper_en.pdf" title="附加2_英文论文"><b>附2</b>英文论文</a></div></div>
   <nav class="pills">
     <a href="#abstract">摘要</a><a href="#orbit">周期步态</a><a href="#linear">线性化与能量模态</a><a href="#dare">DARE 与权重</a>
     <a href="#sampling">采样时间</a><a href="#friction">解析 LQR 与摩擦锥</a><a href="#terrain">约束 MPC 与地形</a>
-    <a href="#mujoco">MuJoCo</a><a href="#minicase">方法对照</a><a href="#numbers">关键数值</a><a href="https://github.com/Tsing-yuan/zuiyoukongzhizuoye">GitHub 仓库</a>
+    <a href="#mujoco">MuJoCo</a><a href="#minicase">方法对照</a><a href="#numbers">关键数值</a><a href="#cite">引用</a>
   </nav>
 </header>
 
@@ -252,6 +268,19 @@ footer { color: var(--ink-3); font-size: 13px; text-align: center; padding: 40px
       <tr><td>CARE 零阶保持部署的临界采样周期</td><td class="n">0.05635 s</td><td>超过后闭环失稳</td></tr>
     </tbody>
   </table></div>
+</section>
+
+<section class="block wrap" id="cite">
+  <h2>引用</h2>
+  <div class="cite"><pre>@misc{zhang2026slipfootstep,
+  title        = {Discrete-Time {LQR} and Dynamic Friction-Cone {MPC} for Quadrupedal Single-Leg
+                  Footstep Planning: Exact Hybrid Linearization, Energy-Manifold Obstructions,
+                  and Active Stiffness Modulation},
+  author       = {Zhang, Xuji and Liu, Qingyuan},
+  year         = {2026},
+  institution  = {University of Science and Technology of China},
+  howpublished = {\url{https://github.com/Tsing-yuan/zuiyoukongzhizuoye}}
+}</pre></div>
 </section>
 
 <footer>张徐吉 · 刘清源 · 中国科学技术大学《最优控制》课程项目 · 2026</footer>
@@ -458,11 +487,12 @@ footer { color: var(--ink-3); font-size: 13px; text-align: center; padding: 40px
     var wd = add({ cv: cv, t: 0, speed: 0.5, playing: true,
       advance: function (dt) { this.t += dt; if (this.t > T) this.t = 0; },
       render: function () {
-        var g = fit(cv, 16 / 10), ctx = g.ctx, w = g.w, h = g.h, t = this.t;
+        var narrow = (cv.clientWidth || 800) < 600;
+        var g = fit(cv, narrow ? 0.8 : 16 / 10), ctx = g.ctx, w = g.w, h = g.h, t = this.t;
         ctx.clearRect(0, 0, w, h);
         var lh = h * 0.34;
-        lane(ctx, { x: 0, y: 0, w: w, h: lh }, A, t, { color: C.lqr, title: '离散 LQR：按顶点速度调整着地角', push: D, ymax: ymax });
-        lane(ctx, { x: 0, y: lh + 6, w: w, h: lh }, B, t, { color: C.open, title: '开环：着地角固定为周期值 α*', push: D, ymax: ymax });
+        lane(ctx, { x: 0, y: 0, w: w, h: lh }, A, t, { color: C.lqr, title: narrow ? '离散 LQR' : '离散 LQR：按顶点速度调整着地角', push: D, ymax: ymax });
+        lane(ctx, { x: 0, y: lh + 6, w: w, h: lh }, B, t, { color: C.open, title: narrow ? '开环：α 固定' : '开环：着地角固定为周期值 α*', push: D, ymax: ymax });
         var ser = function (run, color) {
           return { color: color, dots: true, pts: run.steps.filter(function (s) { return s.t_apex <= t; })
                      .map(function (s) { return [s.t_apex, s.vx]; }) };
