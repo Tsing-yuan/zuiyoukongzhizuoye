@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Preview</title>
+<style>
+body{margin:0;font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+background:#f5f7fa;color:#1d2430;display:flex;min-height:100vh;align-items:center;justify-content:center}
+.box{background:#fff;border:1px solid #e3e7ee;border-radius:12px;padding:28px 30px;width:min(360px,calc(100% - 40px))}
+h1{font-size:18px;margin:0 0 12px}input{width:100%;box-sizing:border-box;font:inherit;padding:8px 10px;border:1px solid #cfd5de;border-radius:8px;margin:6px 0 12px}
+button{font:inherit;background:#1f5fbf;color:#fff;border:0;border-radius:8px;padding:7px 18px;cursor:pointer}
+.bar{height:6px;background:#e3e7ee;border-radius:3px;overflow:hidden;margin:10px 0 6px}.bar i{display:block;height:100%;width:0;background:#1f5fbf}
+.msg{color:#4a5566;font-size:13.5px;min-height:1.4em}.err{color:#d33a2c}
+</style></head><body>
+<div class="box"><h1>Preview</h1>
+<div id="ask" hidden><div class="msg">请输入访问码（8 位）</div><input id="pw" autocomplete="off" spellcheck="false" maxlength="8"><button id="go">打开</button></div>
+<div class="bar"><i id="pg"></i></div><div class="msg" id="st">正在加载…</div></div>
+<script>
+(function(){
+var st=document.getElementById('st'),pg=document.getElementById('pg'),ask=document.getElementById('ask'),pw=document.getElementById('pw');
+var blob=null;
+function say(s,bad){st.textContent=s;st.className='msg'+(bad?' err':'');}
+if(!window.crypto||!crypto.subtle){say('这个浏览器环境不支持解密（需要 https 或 localhost）。',1);return;}
+function load(){
+  return fetch('p.bin',{cache:'no-cache'}).then(function(r){
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    var total=+r.headers.get('Content-Length')||0;
+    if(!r.body||!r.body.getReader)return r.arrayBuffer();
+    var rd=r.body.getReader(),parts=[],got=0;
+    return (function pump(){return rd.read().then(function(x){
+      if(x.done){var u=new Uint8Array(got),o=0;parts.forEach(function(p){u.set(p,o);o+=p.length;});return u.buffer;}
+      parts.push(x.value);got+=x.value.length;
+      if(total){pg.style.width=(100*got/total).toFixed(1)+'%';say('正在加载 '+(got/1048576).toFixed(1)+' / '+(total/1048576).toFixed(1)+' MB');}
+      return pump();});})();
+  });
+}
+function open(key){
+  say('正在解密…');
+  var u=new Uint8Array(blob),salt=u.slice(4,20),iv=u.slice(20,32),ct=u.slice(32);
+  return crypto.subtle.importKey('raw',new TextEncoder().encode(key),'PBKDF2',false,['deriveKey']).then(function(k){
+    return crypto.subtle.deriveKey({name:'PBKDF2',salt:salt,iterations:300000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['decrypt']);
+  }).then(function(dk){return crypto.subtle.decrypt({name:'AES-GCM',iv:iv},dk,ct);}).then(function(pt){
+    var html=new TextDecoder('utf-8').decode(pt);
+    document.open();document.write(html);document.close();
+  });
+}
+function tryKey(key){
+  open(key).catch(function(){ask.hidden=false;say('访问码不对，请重新输入。',1);pw.focus();});
+}
+load().then(function(b){
+  blob=b;pg.style.width='100%';
+  var key=decodeURIComponent((location.hash||'').slice(1));
+  if(/^[A-Za-z0-9]{8}$/.test(key))tryKey(key);else{ask.hidden=false;say('');pw.focus();}
+}).catch(function(e){say('加载失败：'+e.message+'。请刷新重试。',1);});
+document.getElementById('go').onclick=function(){if(blob)tryKey(pw.value.trim());};
+pw.addEventListener('keydown',function(e){if(e.key==='Enter'&&blob)tryKey(pw.value.trim());});
+})();
+</script></body></html>
