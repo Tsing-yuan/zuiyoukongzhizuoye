@@ -8,6 +8,7 @@
 University of Science and Technology of China (USTC)
 
 <p>
+  <a href="https://xujizhang.github.io/view/"><img alt="Project Page" src="https://img.shields.io/badge/Project%20Page-online-1F5FBF?style=flat-square&logo=githubpages&logoColor=white"></a>
   <a href="https://www.python.org/downloads/release/python-3120/"><img alt="Python 3.12" src="https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white"></a>
   <a href="tests/"><img alt="Tests 66/66 passing" src="https://img.shields.io/badge/tests-66%2F66%20passing-2EA043?style=flat-square&logo=pytest&logoColor=white"></a>
   <a href="data/symbolic_derivation_report.txt"><img alt="SymPy 93/93 verified" src="https://img.shields.io/badge/SymPy-93%2F93%20verified-3B5526?style=flat-square&logo=sympy&logoColor=white"></a>
@@ -16,6 +17,7 @@ University of Science and Technology of China (USTC)
 </p>
 
 <p>
+  <a href="https://xujizhang.github.io/view/"><b>🌐 Project Page</b></a> &nbsp;·&nbsp;
   <a href="submission/%E9%99%84%E5%8A%A02_%E8%8B%B1%E6%96%87%E8%AE%BA%E6%96%87.pdf"><b>📄 Paper</b></a> &nbsp;·&nbsp;
   <a href="#-demos"><b>🎬 Demos</b></a> &nbsp;·&nbsp;
   <a href="#-key-results"><b>📊 Results</b></a> &nbsp;·&nbsp;
@@ -51,7 +53,7 @@ This repository holds the joint version submitted by both authors (equal contrib
 | Chinese report | [`report/main.tex`](report/main.tex) | Two-author report with a task map, the cross-check and a MuJoCo chapter. |
 | English paper | [`paper/`](paper) | arXiv-style article; replaces the earlier `report/main_en.tex`. |
 | Submitted materials | [`submission/`](submission) | The PDFs handed in with the homework. |
-| Project page | [`docs/`](docs) | Interactive demos and videos (access code required). |
+| Project page | [xujizhang.github.io/view](https://xujizhang.github.io/view/) | Interactive demos and videos (access code required); the same page is also built into [`docs/`](docs). |
 
 `python run_all.py` reproduces every number, figure and test; install [`requirements-extra.txt`](requirements-extra.txt) for the MuJoCo and CasADi parts. The version before the merge is kept at the tag [`liu-2026-12-16`](https://github.com/Tsing-yuan/zuiyoukongzhizuoye/tree/liu-2026-12-16).
 
