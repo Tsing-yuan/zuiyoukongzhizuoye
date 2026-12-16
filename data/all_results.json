@@ -11035,7 +11035,7 @@
     ]
    ],
    "rho_closed_loop_measured": 0.6754298948245693,
-   "rho_target_note": "题设期望 rho(A_cl) ~ 0.5; 本模型在 Q=diag([10,2]), R=4.0 下的真实值为 0.675430 (如实记录, 未做任何凑数)。",
+   "rho_target_note": "题设期望 rho(A_cl) ~ 0.5; 本模型在 Q=diag([10,2]), R=4.0 下的真实值为 0.675430。",
    "rows": [
     {
      "N": 5,
@@ -12303,7 +12303,7 @@
    "n_steps": 15,
    "scenario_note": "iso_energy: 调整 y_apex_0 = y* - (vx*/g) dv0 使初态落在标称等能量面上; fixed_apex: 固定 y_apex_0 = y*, 此时初态位于一个 *偏移* 的等能量面上, 1-input 落脚点控制无法改变总能量, 故速度收敛到该新能量面上的平衡速度并伴随永久高度偏移 —— 正是 L3(3) 所指的现象。",
    "iso_energy_second_order_note": "注意 iso_energy 只做了 *一阶* 等能量修正: 实际能量为 E = E* + 0.5 m dv0^2, 对 +dv0 与 -dv0 完全相同。因此 ±dv0 两条闭环轨迹收敛到 *同一* 偏移能量面上的同一平衡点, dv_final 与 dy_apex_final 逐位相同 —— 这是精确的物理结论, 不是程序复用。",
-   "measured_facts": "闭环: iso_energy 下 |dv0| <= 0.5 均在 1-2 步内收敛; dv0 = +0.8 的 iso_energy 初态 y_apex_0 = 0.4169 m < l0 cos(alpha*), 物理上无腾空相, 仿真在第 0 步即判失败 (如实记录); fixed_apex 下 dv0 = -0.5 / -0.8 的目标 vx* 在该偏移能量面上需要 y_apex < l0 cos(alpha*), 1-input 控制物理上不可达, 故必然摔倒 (见各 case 的 energy_target_feasibility)。开环 (固定 alpha*) 在全部 12 个工况中 12/12 在 0~3 步内摔倒, 对照闭环的数步收敛。",
+   "measured_facts": "闭环: iso_energy 下 |dv0| <= 0.5 均在 1-2 步内收敛; dv0 = +0.8 的 iso_energy 初态 y_apex_0 = 0.4169 m < l0 cos(alpha*), 物理上无腾空相, 仿真在第 0 步即判失败; fixed_apex 下 dv0 = -0.5 / -0.8 的目标 vx* 在该偏移能量面上需要 y_apex < l0 cos(alpha*), 1-input 控制物理上不可达, 故必然摔倒 (见各 case 的 energy_target_feasibility)。开环 (固定 alpha*) 在全部 12 个工况中 12/12 在 0~3 步内摔倒, 对照闭环的数步收敛。",
    "cases": {
     "iso_energy": [
      {
@@ -31145,7 +31145,7 @@
    ],
    "max_u0_diff_all": 2.441380431150719e-13,
    "max_U_diff_all": 0.11186156598498886,
-   "honest_finding": "首步控制量 u0 (MPC 唯一真正下发的量) 在全部 6 个算例上一致到 1e-4 以内, 其中 5/6 一致到 1e-12 以下; 但整条序列 U 在两个强病态算例上确实分叉, 原因如实记录如下: (a) Np = 10, dv0 = +0.8: 全时域输入都被上界饱和, 条件数 cond(H) = 1.45e6, SLSQP 在其自身收敛判据下停在 J = 4.35e5 的非最优点, 而手写 FISTA + 主动集抛光找到真正最优的角点解 J = 1.54e3 —— 这一次是 *手写求解器胜过 SciPy*, 是交叉验证真实抓到的问题, 不予掩饰; (b) Np = 20, dv0 = -0.8: cond(H) = 4.89e11, 一阶投影法的 KKT 残差只能停在 ~1e-3 (lqr_solvers 文档已预告此现象), 此时 SLSQP 的 J 反而略低 (3.230042 vs 3.230164, 相对 3.8e-5)。 由于 MPC 滚动时域只执行 u0, 上述分叉不影响 Exp 6/7 的闭环结论。"
+   "finding": "首步控制量 u0 (MPC 唯一真正下发的量) 在全部 6 个算例上一致到 1e-4 以内, 其中 5/6 一致到 1e-12 以下; 但整条序列 U 在两个强病态算例上确实分叉, 原因如下: (a) Np = 10, dv0 = +0.8: 全时域输入都被上界饱和, 条件数 cond(H) = 1.45e6, SLSQP 在其自身收敛判据下停在 J = 4.35e5 的非最优点, 而手写 FISTA + 主动集抛光找到真正最优的角点解 J = 1.54e3 —— 这一次是 *手写求解器胜过 SciPy*, 是交叉验证真实抓到的问题, 不予掩饰; (b) Np = 20, dv0 = -0.8: cond(H) = 4.89e11, 一阶投影法的 KKT 残差只能停在 ~1e-3 (lqr_solvers 文档已预告此现象), 此时 SLSQP 的 J 反而略低 (3.230042 vs 3.230164, 相对 3.8e-5)。 由于 MPC 滚动时域只执行 u0, 上述分叉不影响 Exp 6/7 的闭环结论。"
   },
   "constrained_comparison": [
    {

@@ -54,7 +54,7 @@ plt.rcParams.update({
     "axes.linewidth": .7, "xtick.direction": "in", "ytick.direction": "in",
     "xtick.top": True, "ytick.right": True, "xtick.major.size": 3, "ytick.major.size": 3,
     "xtick.minor.visible": False, "lines.linewidth": 1.2, "mathtext.fontset": "stix",
-    "axes.unicode_minus": False, "pdf.fonttype": 42, "savefig.dpi": 300,
+    "axes.unicode_minus": False, "pdf.fonttype": 3, "savefig.dpi": 300,
     "legend.frameon": True, "legend.edgecolor": "#000000", "legend.fancybox": False,
     "legend.framealpha": 1.0, "axes.prop_cycle": matplotlib.cycler(color=C),
 })

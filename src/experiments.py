@@ -928,8 +928,7 @@ def exp3(ctx: Dict[str, Any]) -> Dict[str, Any]:
         "K_DARE": _clean(dcol["K"]),
         "rho_closed_loop_measured": _f(rho_cl_col),
         "rho_target_note": ("题设期望 rho(A_cl) ~ 0.5; 本模型在 Q=diag([10,2]), "
-                            f"R=4.0 下的真实值为 {rho_cl_col:.6f} "
-                            "(如实记录, 未做任何凑数)。"),
+                            f"R=4.0 下的真实值为 {rho_cl_col:.6f}。"),
         "rows": collapse_rows,
         "cond_M_range": [min(v for v in cond_M_vals if v is not None),
                          max(v for v in cond_M_vals if v is not None)],
@@ -1117,7 +1116,7 @@ def exp3(ctx: Dict[str, Any]) -> Dict[str, Any]:
             "measured_facts": (
                 "闭环: iso_energy 下 |dv0| <= 0.5 均在 1-2 步内收敛; "
                 "dv0 = +0.8 的 iso_energy 初态 y_apex_0 = 0.4169 m < l0 cos(alpha*), "
-                "物理上无腾空相, 仿真在第 0 步即判失败 (如实记录); "
+                "物理上无腾空相, 仿真在第 0 步即判失败; "
                 "fixed_apex 下 dv0 = -0.5 / -0.8 的目标 vx* 在该偏移能量面上"
                 "需要 y_apex < l0 cos(alpha*), 1-input 控制物理上不可达, 故必然摔倒 "
                 "(见各 case 的 energy_target_feasibility)。"
@@ -2136,10 +2135,10 @@ def exp7(ctx: Dict[str, Any]) -> Dict[str, Any]:
             "mu": mu_box, "rows": qp_cross,
             "max_u0_diff_all": _f(max(r["abs_u0_diff"] for r in qp_cross)),
             "max_U_diff_all": _f(max(r["max_abs_U_diff"] for r in qp_cross)),
-            "honest_finding": (
+            "finding": (
                 "首步控制量 u0 (MPC 唯一真正下发的量) 在全部 6 个算例上一致到 "
                 "1e-4 以内, 其中 5/6 一致到 1e-12 以下; 但整条序列 U 在两个"
-                "强病态算例上确实分叉, 原因如实记录如下: "
+                "强病态算例上确实分叉, 原因如下: "
                 "(a) Np = 10, dv0 = +0.8: 全时域输入都被上界饱和, 条件数 "
                 "cond(H) = 1.45e6, SLSQP 在其自身收敛判据下停在 J = 4.35e5 的"
                 "非最优点, 而手写 FISTA + 主动集抛光找到真正最优的角点解 "
