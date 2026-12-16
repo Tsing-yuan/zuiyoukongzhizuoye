@@ -30,7 +30,7 @@ The main contributions are listed below. Each is backed by symbolic proofs and n
 
 \subsection{Organization}
 
-Section~\ref{sec:theory} develops the hybrid SLIP model, states the four core propositions, and verifies the derivations symbolically. Section~\ref{sec:orbit} computes the nominal periodic orbit, performs the Poincar\'e linearization, and validates the Riccati solvers along three independent tracks. Section~\ref{sec:verify} reports structural verification checks and analyzes the effect of the sampling time on controllability, gain and realizability. Section~\ref{sec:footstep} treats the analytical LQR for a given step time and the friction-cone-constrained ADFC-MPC. Section~\ref{sec:mpc} establishes the MPC--LQR equivalence and studies active energy regulation on rough terrain. Section~\ref{sec:hifi} tests the controller designed on the SLIP in a MuJoCo hopper with leg mass, compliant contact and Coulomb friction. Section~\ref{sec:emulation} contrasts continuous-time gain emulation with exact discrete-time LQR. Section~\ref{sec:conclusion} concludes the paper.
+Section~\ref{sec:theory} develops the hybrid SLIP model, states the four core propositions, and verifies the derivations symbolically. Section~\ref{sec:orbit} computes the nominal periodic orbit, performs the Poincar\'e linearization, and validates the Riccati solvers along three independent tracks. Section~\ref{sec:verify} reports structural verification checks and analyzes the effect of the sampling time on controllability, gain and realizability. Section~\ref{sec:footstep} treats the analytical LQR for a given step time and the friction-cone-constrained ADFC-MPC. Section~\ref{sec:mpc} establishes the MPC--LQR equivalence and studies active energy regulation on rough terrain. Section~\ref{sec:hifi} tests the controller designed on the SLIP in a MuJoCo hopper with leg mass, compliant contact and Coulomb friction. Section~\ref{sec:emulation} contrasts continuous-time gain emulation with exact discrete-time LQR. Section~\ref{sec:conclusion} concludes the paper. Appendix~\ref{app:hw} reproduces the handwritten derivations, and Appendix~\ref{app:repro} describes how to reproduce the results.
 
 % ======================================================================
 \section{Hybrid SLIP Dynamics and Analytical Properties}
@@ -1262,9 +1262,6 @@ Taking the single leg of a quadrupedal robot, modeled as a SLIP, as the plant, w
 We see four directions for further work. First, a three-dimensional rigid-body SLIP with trunk pitch and roll--yaw coupling raises the dimension of the Poincar\'e map to 6--8, and the conserved quantities then include angular momentum as well as mechanical energy. The saltation variational framework \eqref{eq:APBP} and the idea of placing actuators along uncontrollable directions carry over directly, and inter-leg phase coupling in a diagonal trot can be handled with block-structured Poincar\'e maps. Second, combining visual terrain perception with ADFC-MPC would let terrain disturbances be compensated by feedforward rather than corrected by feedback. Given a predicted terrain profile and per-step friction estimates over the horizon, the asymmetric safe-angle constraints \eqref{eq:amin}--\eqref{eq:amax} become time-varying; they can then be relaxed on high-friction segments and tightened in advance on low-friction ones. Third, ADFC-MPC and extension-phase active stiffness modulation can be moved to three-dimensional multi-leg hardware with real-time IMU and foot-force estimation. With a per-step solve time of about $4\%$ of the gait period, the method has enough real-time margin for embedded deployment. Fourth, a staged hardware program can first validate the one-dimensional reduced DLQR and the safe-angle constraints on a single-leg hopping rig and then scale to the full robot, accounting for swing-leg tracking bandwidth, the stiffness-modulation rate of series elastic actuators, and apex-state estimation latency.
 
 % ----------------------------------------------------------------------
-\section*{Code and Data}
-The code, numerical results and figures are available at \url{https://github.com/Tsing-yuan/zuiyoukongzhizuoye} and are also included in the submission package. Running \texttt{python run\_all.py} regenerates the numbers, figures and tests reported here.
-
 \section*{Author Contributions}
 Both authors contributed equally to this work. Q.~Liu developed the hybrid SLIP model, the saltation linearization and energy-manifold reduction, the analytical and constrained LQR, ADFC-MPC, the stiffness-modulation and terrain study, the method comparison of Section~\ref{sec:emulation}, the main program and its unit tests. X.~Zhang wrote the independent implementation and cross-check, the MuJoCo study with its ablations and integral action, the companion comparison of shooting, collocation and pseudospectral methods (reported separately), and the cross-platform reproduction, and prepared this manuscript from an earlier English draft by Q.~Liu.
 
@@ -1306,5 +1303,49 @@ Both authors contributed equally to this work. Q.~Liu developed the hybrid SLIP 
 \bibitem{beck2009} A.~Beck and M.~Teboulle, ``A fast iterative shrinkage-thresholding algorithm for linear inverse problems,'' \emph{SIAM Journal on Imaging Sciences}, vol.~2, no.~1, pp.~183--202, 2009.
 
 \end{thebibliography}
+
+\appendix
+\IfFileExists{handwritten_pages_en.tex}{\input{handwritten_pages_en}}{}
+
+\section{Reproducibility and Code Verification}
+\label{app:repro}
+
+The software environment is Python 3.12, NumPy 2.5.5, SciPy 1.18.1, SymPy 1.14.0, Matplotlib 3.11.2 and pytest 9.2.0. The method comparison (e) also needs CasADi 3.8.2, and the MuJoCo study needs MuJoCo 4.0.1; exact versions are pinned in \texttt{requirements.txt}. The global random seed is \texttt{20261214}. All results were produced on both macOS and Ubuntu. A few readings of ill-conditioned problems (single-shooting errors, the solver behaviour on the two-dimensional DARE, and timings) depend on the platform, and all other numbers agree to within $10^{-7}$. The code, data and figures are available at \url{https://github.com/Tsing-yuan/zuiyoukongzhizuoye} and are also included in the submission package. In the code directory, run
+{\footnotesize
+\begin{verbatim}
+pip install -r requirements.txt
+python run_all.py          # symbolic checks, experiments, figures, unit tests,
+                           # cross-check, method comparison (e), MuJoCo
+python run_all.py --list   # list the steps
+\end{verbatim}
+}
+
+\noindent There are 66 unit tests. Forty-six of them cover boundary conditions and event-location accuracy, mechanical-energy conservation at three levels, Riccati/PMP/HJB residual checks, the two-branch limits of extreme-parameter degeneration, and constraint satisfaction with cross-solver consistency. Table~\ref{tab:repro} summarizes the runtime and main result of each experiment group.
+
+\begin{table}[!htbp]
+\centering
+\caption{Runtime and main result of each experiment group (runtimes depend on the machine).}
+\label{tab:repro}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llcl@{}}
+\toprule
+\textbf{Experiment} & \textbf{Content} & \textbf{Runtime / s} & \textbf{Main result}\\
+\midrule
+Exp~1 & nominal periodic orbit and physical plausibility & $0.01308$ & all 8 criteria met; energy error $1.33\times10^{-14}$\\
+Exp~2 & linearization, saltation, uncontrollable mode, stability map & $3.218$ & variational vs.\ difference $2.97\times10^{-9}$\\
+Exp~3 & three-level DARE, indirect and direct solutions, shooting failure & $1.097$ & three methods agree to $6.11\times10^{-16}$\\
+Exp~4 & sampling time and Gramian & $0.3208$ & U-shape minimum $472.8$ ($T_s = 0.03792\,\mathrm{s}$)\\
+Exp~5 & analytical LQR: four-route comparison and deployment & $1.408$ & max.\ residual $8.88\times10^{-15}$\\
+Exp~6 & friction cone and five-controller comparison & $4.441$ & 60 cases; no ADFC-MPC violations in group A\\
+Exp~7 & constrained LQR vs.\ MPC, region of attraction & $32.12$ & equivalence deviation $0$\\
+Exp~8 & active energy regulation under terrain disturbances & $4.571$ & $w_E^{\T}B_{\Delta k}$ error $9.75\times10^{-12}$\\
+Exp~9 & continuous-time emulation vs.\ exact discrete LQR & $0.02324$ & $T_{s,\mathrm{crit}} = 0.05635\,\mathrm{s}$\\
+\midrule
+Total & 9 experiment groups & $47.38$ & all 93 symbolic checks and 46 unit tests pass\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
 
 % ======================================================================

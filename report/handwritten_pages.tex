@@ -1,0 +1,38 @@
+% 由 make_submission.py 根据 report/tex/handwritten/ 中的照片生成，不要手改
+下面是两人手写的推导页：第 1--4 页由刘清源手写，内容为支撑相动力学与雅可比矩阵、着地与离地变分及 Saltation 矩阵、能量不可控模态与一维降维、SLIP-LIP 离散化与 Gramian；第 5--7 页由张徐吉手写，内容为标量 DARE 闭式解与退化极限、离散极小值原理与 Riccati 递推、离地摩擦锥、刚度调制与连续增益离散化失稳。各页公式由 SymPy 逐项复核（表~\ref{tab:symcheck}）。
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth,height=0.88\textheight,keepaspectratio]{handwritten/build/hw0_01.jpg}
+\caption{SLIP 支撑相动力学、保守势能结构与连续雅可比矩阵 $M_{\mathrm{st}}$ 逐项链式求导（第 1/7 页，对应表~\ref{tab:symcheck} 模块 1；刘清源手写）}
+\end{figure}
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth,height=0.88\textheight,keepaspectratio]{handwritten/build/hw0_02.jpg}
+\caption{触地初态偏导 $S_{0z}$、$S_{0u}$、离地切换面全微分 Saltation 矩阵 $E_s$ 与 $Df_{\mathrm{lo}}\equiv0$ 零化证明（第 2/7 页，对应命题~\ref{prop:salt}；刘清源手写）}
+\end{figure}
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth,height=0.88\textheight,keepaspectratio]{handwritten/build/hw0_03.jpg}
+\caption{机械能守恒诱导的单位圆不可控模态 $\lambda_1=1$、PBH 判据与等能量一维精确降维（第 3/7 页，对应命题~\ref{prop:energy}；刘清源手写）}
+\end{figure}
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth,height=0.88\textheight,keepaspectratio]{handwritten/build/hw0_04.jpg}
+\caption{SLIP-LIP 矩阵指数幂级数手算、相对落脚点精确解耦、Raibert 三阶泰勒展开与两步 Gramian 的 $T_s\to0^{+}$ 领头阶（第 4/7 页，对应注记~\ref{rem:lip}、表~\ref{tab:symcheck} 模块 2、3、6；刘清源手写）}
+\end{figure}
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth,height=0.88\textheight,keepaspectratio]{handwritten/build/hw1_01.jpg}
+\caption{一维标量 DARE 闭式解、韦达定理唯一正根证明与 $r\to0^{+}$、$r\to+\infty$ 双分支泰勒退化极限（第 5/7 页，对应命题~\ref{prop:dare}、表~\ref{tab:symcheck} 模块 4--5；张徐吉手写）}
+\end{figure}
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth,height=0.88\textheight,keepaspectratio]{handwritten/build/hw1_02.jpg}
+\caption{离散极小值原理分部求和变分推导、扫描法证明反向 Riccati 等价性与辛打靶对偶模态病态性（第 6/7 页，对应命题~\ref{prop:pmp}、表~\ref{tab:symcheck} 模块 7；张徐吉手写）}
+\end{figure}
+
+\begin{figure}[p]\centering
+\includegraphics[width=\textwidth,height=0.88\textheight,keepaspectratio]{handwritten/build/hw1_03.jpg}
+\caption{ADFC-MPC 离地摩擦锥 Saltation 链式推导、蹬伸相主动刚度调制法向可控性分解与 CARE/ZOH 负实轴翻转失稳分析（第 7/7 页，对应式~\eqref{eq:amin}、第~\ref{sec:terrain}~节与第~\ref{sec:minicase}~节；张徐吉手写）}
+\end{figure}
+
