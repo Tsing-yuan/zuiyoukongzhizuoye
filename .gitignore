@@ -25,3 +25,12 @@ report/main.pdf
 report/SA26010030+刘清源+大作业.pdf
 report/SA26010030+刘清源+大作业_中文版.pdf
 交接说明_给同学.md
+
+# Paper build intermediates and local secrets
+paper/*.aux
+paper/*.log
+paper/*.out
+paper/*.pdf
+report/handwritten/刘清源/
+report/handwritten/张徐吉/
+.secrets/

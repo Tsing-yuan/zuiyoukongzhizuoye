@@ -4,19 +4,19 @@
 
 ### Exact Hybrid Linearization · Energy-Manifold Obstructions · Active Stiffness Modulation
 
-**Qingyuan Liu** (`SA26010030`)<br/>
-Department of Automation, University of Science and Technology of China (USTC)
+**Xuji Zhang** (`SA24010064`) · **Qingyuan Liu** (`SA26010030`) · equal contribution<br/>
+University of Science and Technology of China (USTC)
 
 <p>
   <a href="https://www.python.org/downloads/release/python-3120/"><img alt="Python 3.12" src="https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white"></a>
-  <a href="tests/test_optimal_control.py"><img alt="Tests 46/46 passing" src="https://img.shields.io/badge/tests-46%2F46%20passing-2EA043?style=flat-square&logo=pytest&logoColor=white"></a>
+  <a href="tests/"><img alt="Tests 66/66 passing" src="https://img.shields.io/badge/tests-66%2F66%20passing-2EA043?style=flat-square&logo=pytest&logoColor=white"></a>
   <a href="data/symbolic_derivation_report.txt"><img alt="SymPy 93/93 verified" src="https://img.shields.io/badge/SymPy-93%2F93%20verified-3B5526?style=flat-square&logo=sympy&logoColor=white"></a>
-  <a href="SA26010030%2B%E5%88%98%E6%B8%85%E6%BA%90%2B%E5%A4%A7%E4%BD%9C%E4%B8%9A.pdf"><img alt="Paper PDF" src="https://img.shields.io/badge/Paper-PDF%20%C2%B7%2040%20pages-B31B1B?style=flat-square&logo=adobeacrobatreader&logoColor=white"></a>
+  <a href="submission/%E9%99%84%E5%8A%A02_%E8%8B%B1%E6%96%87%E8%AE%BA%E6%96%87.pdf"><img alt="Paper PDF" src="https://img.shields.io/badge/Paper-PDF%20%C2%B7%2033%20pages-B31B1B?style=flat-square&logo=adobeacrobatreader&logoColor=white"></a>
   <a href="#license"><img alt="License MIT" src="https://img.shields.io/badge/License-MIT-F7DF1E?style=flat-square"></a>
 </p>
 
 <p>
-  <a href="SA26010030%2B%E5%88%98%E6%B8%85%E6%BA%90%2B%E5%A4%A7%E4%BD%9C%E4%B8%9A.pdf"><b>📄 Paper</b></a> &nbsp;·&nbsp;
+  <a href="submission/%E9%99%84%E5%8A%A02_%E8%8B%B1%E6%96%87%E8%AE%BA%E6%96%87.pdf"><b>📄 Paper</b></a> &nbsp;·&nbsp;
   <a href="#-demos"><b>🎬 Demos</b></a> &nbsp;·&nbsp;
   <a href="#-key-results"><b>📊 Results</b></a> &nbsp;·&nbsp;
   <a href="#-figure-gallery"><b>🖼️ Gallery</b></a> &nbsp;·&nbsp;
@@ -35,7 +35,25 @@ Department of Automation, University of Science and Technology of China (USTC)
 <br/>
 
 > [!IMPORTANT]
-> **TL;DR.** The lossless SLIP's own energy conservation makes the textbook 2-D footstep LQR **impossible**: there is an uncontrollable unit-circle mode, and a general-purpose DARE solver **silently** returns a wrong answer with residual `1.005`. We characterize this obstruction exactly, reduce the problem along the iso-energy manifold, and build two controllers on top of the reduction. **ADFC-MPC** uses the full saltation gradient to remove a lift-off slip that static constraints cannot see. **Extension-phase stiffness modulation** adds a work-producing input that moves the robot *across* energy manifolds. Every number below is checked three ways: analytical derivation, **93/93 SymPy checks**, and **46/46 unit tests**.
+> **TL;DR.** The lossless SLIP's own energy conservation makes the textbook 2-D footstep LQR **impossible**: there is an uncontrollable unit-circle mode, and a general-purpose DARE solver may **silently** return a wrong answer with residual `1.005` (on Linux SciPy raises an error instead). We characterize this obstruction exactly, reduce the problem along the iso-energy manifold, and build two controllers on top of the reduction. **ADFC-MPC** uses the full saltation gradient to remove a lift-off slip that static constraints cannot see. **Extension-phase stiffness modulation** adds a work-producing input that moves the robot *across* energy manifolds. Every number below is checked three ways: analytical derivation, **93/93 SymPy checks**, and **46/46 unit tests**.
+
+---
+
+## 🤝 Two-Author Version
+
+This repository holds the joint version submitted by both authors (equal contribution). On top of the original work it adds:
+
+| Part | Where | What it does |
+|:--|:--|:--|
+| Independent second implementation | [`slip_lqr/`](slip_lqr), [`extra/crosscheck.py`](extra/crosscheck.py) | Re-implements the model with the foot offset s = l₀ sin α as input. Eighteen quantities (orbit, A<sub>P</sub>, B<sub>P</sub>, DARE solution and gain) agree with `src/` to a relative difference of 8 × 10⁻¹¹. |
+| MuJoCo validation | [`extra/mujoco_hopper.py`](extra/mujoco_hopper.py) | Planar hopper with leg mass, impacts, compliant contact and friction: push recovery with the SLIP-designed gain, integral action (LQI), single-change ablations and energy injection. |
+| Method comparison (e) | [`extra/method_compare.py`](extra/method_compare.py) | One stance-phase optimal control problem solved by indirect shooting, multiple shooting, trapezoidal and Hermite–Simpson collocation, and LGR pseudospectral methods. |
+| Chinese report | [`report/main.tex`](report/main.tex) | Two-author report with a task map, the cross-check and a MuJoCo chapter. |
+| English paper | [`paper/`](paper) | arXiv-style article; replaces the earlier `report/main_en.tex`. |
+| Submitted materials | [`submission/`](submission) | The PDFs handed in with the homework. |
+| Project page | [`docs/`](docs) | Interactive demos and videos (access code required). |
+
+`python run_all.py` reproduces every number, figure and test; install [`requirements-extra.txt`](requirements-extra.txt) for the MuJoCo and CasADi parts. The version before the merge is kept at the tag [`liu-2026-12-16`](https://github.com/Tsing-yuan/zuiyoukongzhizuoye/tree/liu-2026-12-16).
 
 ---
 
@@ -120,6 +138,8 @@ Every animation is rendered directly from the simulation data in [`data/all_resu
 </td>
 </tr>
 </table>
+
+<p align="center"><b>MuJoCo hopper:</b> <a href="videos/mujoco_push.mp4">▶ push recovery</a> · <a href="videos/mujoco_energy.mp4">▶ with vs without energy injection</a></p>
 
 ---
 
@@ -235,7 +255,7 @@ Reducing along the iso-energy tangent $p_{\mathrm{tan}} = [-v_x^\ast/g,\ 1]^{\to
 | | rough-terrain Monte Carlo success (20 trials) | 90 % → **100 %** |
 | | mean apex-height RMSE | **−52.16 %** |
 | Emulation | critical ZOH sampling period of CARE gain | $T_{s,\mathrm{crit}}$ = **0.05635 s** |
-| Verification | SymPy symbolic checks · unit tests | **93/93 · 46/46** |
+| Verification | SymPy symbolic checks · unit tests | **93/93 · 66/66** |
 
 ### Friction-cone benchmark: five controllers under hard acceleration
 
@@ -363,13 +383,14 @@ Every symbolic result in the paper is derived step by step on these pages and th
 
 ---
 
-## ✅ Three-Tier Verification
+## ✅ Four-Tier Verification
 
 | Tier | What is checked | Evidence |
 |:--|:--|:--|
-| **1 · Analytical** | Step-by-step derivations of every proposition | 7 derivation pages, plus proofs in the [paper](SA26010030%2B%E5%88%98%E6%B8%85%E6%BA%90%2B%E5%A4%A7%E4%BD%9C%E4%B8%9A.pdf) |
+| **1 · Analytical** | Step-by-step derivations of every proposition | 7 handwritten derivation pages (photographed in the report), plus proofs in the [paper](submission/%E9%99%84%E5%8A%A02_%E8%8B%B1%E6%96%87%E8%AE%BA%E6%96%87.pdf) |
 | **2 · Symbolic** | 79 formulas across 7 modules, re-derived in SymPy | **93/93 checks passed** → [`symbolic_derivation_report.txt`](data/symbolic_derivation_report.txt) |
-| **3 · Numerical** | Boundary conditions, energy conservation, DARE / PMP / HJB residuals, extreme degeneration, constraint satisfaction | **46/46 pytest** → [`tests/test_optimal_control.py`](tests/test_optimal_control.py) |
+| **3 · Numerical** | Boundary conditions, energy conservation, DARE / PMP / HJB residuals, extreme degeneration, constraint satisfaction | **66/66 pytest** → [`tests/`](tests) |
+| **4 · Independent** | The same quantities from a second code base | 18 quantities agree to `8e-11` → [`extra/crosscheck.py`](extra/crosscheck.py) |
 
 <details>
 <summary><b>SymPy module breakdown</b></summary>
@@ -408,8 +429,8 @@ uv pip install --python .venv/bin/python -r requirements.txt
 # 3 · Full experiment pipeline         -> data/all_results.json
 .venv/bin/python src/experiments.py
 
-# 4 · Unit tests                                                               (46/46)
-.venv/bin/pytest -v tests/test_optimal_control.py
+# 4 · Unit tests                                                               (66/66)
+.venv/bin/pytest -q tests/
 
 # 5 · Publication figures              -> figures_en/fig01..fig10.{pdf,png}
 .venv/bin/python scripts/plot_figures_en.py
@@ -417,8 +438,12 @@ uv pip install --python .venv/bin/python -r requirements.txt
 # 6 · Physics animations (needs ffmpeg) -> videos/*.mp4 + *.gif
 .venv/bin/python scripts/render_videos.py
 
-# 7 · Paper                            -> report/main_en.pdf
-cd report && tectonic main_en.tex
+# 7 · Paper and report                 -> paper/main.pdf, report/main.pdf
+(cd paper && tectonic -X compile main.tex) && (cd report && tectonic -X compile main.tex)
+
+# All steps at once, including the cross-check, method comparison (e) and MuJoCo
+.venv/bin/pip install -r requirements-extra.txt
+.venv/bin/python run_all.py          # run_all.py --list shows the steps
 ```
 
 > [!TIP]
@@ -437,26 +462,29 @@ zuiyoukongzhizuoye/
 │   │                            #   DP · PMP single & multiple shooting · direct QP-KKT, constrained MPC, FISTA
 │   ├── symbolic_derivation.py   # SymPy derivations and the 93-item symbolic verification suite
 │   └── experiments.py           # End-to-end experiment pipeline (orbit → LQR → ADFC-MPC → terrain → emulation)
-├── tests/
-│   └── test_optimal_control.py  # 46 pytest cases: boundary conditions, energy, Riccati/PMP/HJB residuals, limits
+├── slip_lqr/                    # Independent second implementation (foot-offset input)
+├── extra/
+│   ├── crosscheck.py            # 18-quantity comparison of the two implementations
+│   ├── method_compare.py        # Method comparison (e): shooting, collocation, pseudospectral
+│   └── mujoco_hopper.py · mujoco_figs.py   # MuJoCo hopper experiments and figures
+├── tests/                       # 66 pytest cases (test_optimal_control.py + second implementation + method comparison)
 ├── scripts/
 │   ├── plot_figures_en.py       # 10 publication figures (vector PDF + 300-DPI PNG)
 │   ├── plot_figures.py          # Chinese-captioned figure set (figures/)
 │   ├── render_videos.py         # 4 physics animations (HD MP4 + GIF)
 │   └── package_reproducible.py  # Reproducible-archive packaging
-├── data/
-│   ├── all_results.json         # All measured numbers and trajectories
-│   ├── symbolic_derivation.json
-│   └── symbolic_derivation_report.txt
-├── figures_en/                  # fig01–fig10 (PDF + PNG)
-├── figures/                     # Chinese-captioned figures + 7 derivation pages
-├── videos/                      # 4 animations (MP4 + GIF)
-├── report/
-│   ├── main_en.tex · preamble_en.tex   # English paper source
-│   └── main.tex · preamble.tex         # Chinese edition source
+├── data/                        # all_results.json, symbolic derivation, cross-check, method comparison, MuJoCo
+├── figures_en/                  # fig01–fig10 and MuJoCo figures (PDF + PNG)
+├── figures/                     # Chinese-captioned figures, method comparison (e), MuJoCo
+├── videos/                      # 4 animations (MP4 + GIF) and 2 MuJoCo videos
+├── report/                      # Chinese report (main.tex), method comparison (e), contributions, handwritten pages
+├── paper/                       # English paper (arXiv-style article)
+├── submission/                  # PDFs handed in with the homework
+├── docs/                        # Project page (GitHub Pages, access code required)
 ├── ai_logs/                     # Archived auxiliary-tool query logs and independent 7-error technical audit
-├── SA26010030+刘清源+大作业.pdf  # Full English paper (40 pages)
-└── requirements.txt             # Pinned Python 3.12 environment
+├── run_all.py                   # Runs every step in order
+├── requirements.txt             # Pinned Python 3.12 environment
+└── requirements-extra.txt       # Optional: MuJoCo, CasADi, imageio-ffmpeg
 ```
 
 ---
@@ -466,13 +494,13 @@ zuiyoukongzhizuoye/
 If this work is useful in your research, please cite:
 
 ```bibtex
-@misc{liu2026slipfootstep,
+@misc{zhang2026slipfootstep,
   title        = {Discrete-Time {LQR} and Dynamic Friction-Cone {MPC} for Quadrupedal Single-Leg
                   Footstep Planning: Exact Hybrid Linearization, Energy-Manifold Obstructions,
                   and Active Stiffness Modulation},
-  author       = {Liu, Qingyuan},
+  author       = {Zhang, Xuji and Liu, Qingyuan},
   year         = {2026},
-  institution  = {Department of Automation, University of Science and Technology of China},
+  institution  = {University of Science and Technology of China},
   howpublished = {\url{https://github.com/Tsing-yuan/zuiyoukongzhizuoye}}
 }
 ```
@@ -484,5 +512,5 @@ Released under the **MIT License**.
 <div align="center">
 <br/>
 <sub>Built with NumPy · SciPy · SymPy · Matplotlib · pytest · Tectonic</sub><br/>
-<sub>© 2026 Qingyuan Liu · Department of Automation, USTC</sub>
+<sub>© 2026 Xuji Zhang · Qingyuan Liu · USTC</sub>
 </div>
