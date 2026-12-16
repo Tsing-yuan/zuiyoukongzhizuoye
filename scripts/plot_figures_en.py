@@ -84,7 +84,7 @@ BOLD = "bold"
 # ----------------------------------------------------------------------------
 plt.rcParams.update({
     "font.family": "sans-serif",
-    "font.sans-serif": ["Arial", "Helvetica", "DejaVu Sans"],
+    "font.sans-serif": ["Arial", "Helvetica", "Liberation Sans", "Nimbus Sans", "DejaVu Sans"],
     "axes.unicode_minus": True,
     "mathtext.fontset": "stixsans",
     "mathtext.default": "it",
@@ -682,9 +682,11 @@ def fig02() -> None:
         tl["err_exact_vs_fd"]["max"],
         tl["err_no_saltation_vs_fd"]["max"],
         sd["touchdown_event_variation"]["err_A_P_if_dropped"],
-        em["dare_2d_attempt"]["dare_residual"],
+        em["dare_2d_attempt"].get("dare_residual"),
     ]
     cols = [C_TEAL, C_TEAL, C_AMBER, C_CORAL, C_RED]
+    if vals[-1] is None:
+        labels, vals, cols = labels[:-1], vals[:-1], cols[:-1]
     xs = np.arange(len(vals))
     bars = ax_a.bar(xs, vals, width=0.60, color=cols, edgecolor="white", linewidth=0.7,
                     zorder=3)
@@ -696,7 +698,7 @@ def fig02() -> None:
               ha="left", va="bottom")
     notes = [rf"${sig(vals[0])}$", rf"${sig(vals[1])}$",
              rf"${sig(vals[2])}$" "\n" rf"(${pct(tl['err_no_saltation_vs_fd']['rel_max'])}$)",
-             rf"${sig(vals[3])}$", rf"${sig(vals[4])}$"]
+             rf"${sig(vals[3])}$"] + ([rf"${sig(vals[4])}$"] if len(vals) > 4 else [])
     for b, v, s in zip(bars, vals, notes):
         inside = v > 1e-2
         ax_a.text(b.get_x() + b.get_width() / 2, v / 1.8 if inside else v * 1.55, s,
@@ -712,8 +714,10 @@ def fig02() -> None:
               "\n"
               rf"$w_E B_P={sig(em['w_E_B_P'])}$, $\mathrm{{rank}}\,\mathcal{{C}}_{{\mathrm{{2D}}}}={em['ctrb_rank_2d']}$"
               "\n"
-              rf"Black-box DARE: $\|P\|_F={sig(em['dare_2d_attempt']['P_frobenius_norm'])}$, "
-              r"$\rho_{\mathrm{cl}}=1$",
+              + (rf"Black-box DARE: $\|P\|_F={sig(em['dare_2d_attempt']['P_frobenius_norm'])}$, "
+               r"$\rho_{\mathrm{cl}}=1$"
+               if isinstance(em['dare_2d_attempt'].get('P_frobenius_norm'), (int, float))
+               else "Black-box DARE: solver raised (symplectic pencil eigenvalues near the unit circle)"),
               transform=ax_a.transAxes, fontsize=6.8, va="top", ha="left",
               color=C_SLATE, bbox=soft_box())
 

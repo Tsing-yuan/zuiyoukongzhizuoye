@@ -2599,9 +2599,12 @@ def _summary(res: Dict[str, Any]) -> None:
        f"w_E B_P = {em['w_E_B_P']:.3e}")
     pr(f"    ctrb rank (2D) = {em['ctrb_rank_2d']}, svals = {em['ctrb_svals_2d']}")
     da = em["dare_2d_attempt"]
+    def _g(key, fmt):
+        v = da.get(key)
+        return format(v, fmt) if isinstance(v, (int, float)) and not isinstance(v, bool) else "—"
     pr(f"    solve_discrete_are(A_P,B_P,I,1): 抛异常={da['raised_exception']}, "
-       f"||P||={da.get('P_frobenius_norm'):.4e}, DARE 残差={da.get('dare_residual'):.4e}, "
-       f"rho(A_cl)={da.get('closed_loop_rho'):.12f}, 可镇定={da.get('is_stabilising')}")
+       f"||P||={_g('P_frobenius_norm', '.4e')}, DARE 残差={_g('dare_residual', '.4e')}, "
+       f"rho(A_cl)={_g('closed_loop_rho', '.12f')}, 可镇定={da.get('is_stabilising')}")
     la = rd["slip_lip_analytic"]
     pr(f"    1D 降维: a_P = {rd['a_P']:.9f}, b_P = {rd['b_P']:.9f};  "
        f"SLIP-LIP cosh(wT) = {la['a_lip_cosh_wT']:.9f} "
@@ -2931,7 +2934,7 @@ def main() -> int:
         "seed": SEED,
         "python": sys.version,
         "numpy": np.__version__,
-        "interpreter": sys.executable,
+        "interpreter": Path(sys.executable).name,
         "dt_rk4_fine": DT_FINE,
         "dt_rk4_scan": DT_SCAN,
         "machine_epsilon": EPS,
@@ -2947,7 +2950,10 @@ def main() -> int:
     txt = json.dumps(payload, ensure_ascii=False, indent=1, allow_nan=False)
     OUT_JSON.write_text(txt, encoding="utf-8")
 
-    _summary(results)
+    try:
+        _summary(results)
+    except (TypeError, KeyError, ValueError) as exc:
+        print(f"[summary] 部分汇总项在本平台为空值，跳过打印：{exc}")
 
     # --- 严格校验: 重新解析, 任何 NaN / Infinity 常量都直接报错 ---
     def _reject(const: str):

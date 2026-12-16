@@ -53,7 +53,7 @@ GROUND_EDGE = "#334155"
 
 plt.rcParams.update({
     "font.family": "sans-serif",
-    "font.sans-serif": ["Helvetica", "Arial", "DejaVu Sans"],
+    "font.sans-serif": ["Helvetica", "Arial", "Liberation Sans", "Nimbus Sans", "DejaVu Sans"],
     "mathtext.fontset": "dejavusans",
     "axes.edgecolor": "#CBD5E1",
     "axes.linewidth": 0.9,

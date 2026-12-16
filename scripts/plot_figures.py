@@ -71,14 +71,16 @@ C_GREY_L = "#B0BEC5" # 浅灰 (辅助参考线)
 
 # PingFang SC 最高字重为 Semibold(600); 直接请求 "semibold" 可精确命中,
 # 避免 matplotlib 发出 "Failed to find font weight bold" 回退告警。
-BOLD = "semibold"
+from matplotlib import font_manager as _fm
+BOLD = "semibold" if any(f.name == "PingFang SC" for f in _fm.fontManager.ttflist) else "bold"
 
 # ----------------------------------------------------------------------------
 # 全局 rcParams
 # ----------------------------------------------------------------------------
 plt.rcParams.update({
     "font.family": "sans-serif",
-    "font.sans-serif": ["PingFang SC", "Heiti SC", "Arial Unicode MS", "DejaVu Sans"],
+    "font.sans-serif": ["PingFang SC", "Heiti SC", "Microsoft YaHei", "SimHei", "Noto Sans CJK SC",
+                        "Source Han Sans SC", "WenQuanYi Micro Hei", "Arial Unicode MS", "DejaVu Sans"],
     "axes.unicode_minus": False,
     "mathtext.fontset": "stix",
     "mathtext.default": "regular",
@@ -512,9 +514,11 @@ def fig02() -> None:
         tl["err_exact_vs_fd"]["max"],
         tl["err_no_saltation_vs_fd"]["max"],
         sd["touchdown_event_variation"]["err_A_P_if_dropped"],
-        em["dare_2d_attempt"]["dare_residual"],
+        em["dare_2d_attempt"].get("dare_residual"),
     ]
     cols = [C_TEAL, C_TEAL, C_AMBER, C_CORAL, C_RED]
+    if vals[-1] is None:
+        labels, vals, cols = labels[:-1], vals[:-1], cols[:-1]
     xs = np.arange(len(vals))
     bars = ax_a.bar(xs, vals, width=0.60, color=cols, edgecolor="white", linewidth=0.7,
                     zorder=3)
@@ -526,7 +530,7 @@ def fig02() -> None:
               ha="left", va="bottom")
     notes = [f"{vals[0]:.2e}", f"{vals[1]:.2e}",
              f"{vals[2]:.3f}\n(相对 {tl['err_no_saltation_vs_fd']['rel_max']*100:.1f}%)",
-             f"{vals[3]:.3f}", f"{vals[4]:.4f}"]
+             f"{vals[3]:.3f}"] + ([f"{vals[4]:.4f}"] if len(vals) > 4 else [])
     for b, v, s in zip(bars, vals, notes):
         ax_a.text(b.get_x() + b.get_width() / 2, v * 1.55, s, fontsize=ANN_FS,
                   ha="center", va="bottom", fontweight=BOLD, color="#1A1A1A")
@@ -540,7 +544,9 @@ def fig02() -> None:
               "\n"
               rf"$w_E B_P={em['w_E_B_P']:.2e}$, $\mathrm{{rank}}\,\mathcal{{C}}_{{2D}}={em['ctrb_rank_2d']}$"
               "\n"
-              rf"黑盒 DARE: $\|P\|_F={em['dare_2d_attempt']['P_frobenius_norm']:.2e}$, $\rho_{{cl}}=1$",
+              + (rf"黑盒 DARE: $\|P\|_F={em['dare_2d_attempt']['P_frobenius_norm']:.2e}$, $\rho_{{cl}}=1$"
+               if isinstance(em['dare_2d_attempt'].get('P_frobenius_norm'), (int, float))
+               else "黑盒 DARE: 求解器报错（辛矩阵束特征值贴近单位圆）"),
               transform=ax_a.transAxes, fontsize=7.0, va="top", ha="left",
               color=C_SLATE, bbox=soft_box())
 
